@@ -52,7 +52,6 @@ class NameResolution(str, Enum):
 class ReferenceContext(EngineModel):
     snippet: str = Field(description="The source line(s) containing the reference.")
     enclosing_function: str | None = None
-    in_conditional: bool = False
     is_test_file: bool = False
 
 
@@ -114,6 +113,7 @@ class ScanResult(EngineModel):
     summary: ScanSummary
 
     def for_flag(self, flag_name: str) -> list[FlagReference]:
+        """References whose statically resolved name is `flag_name` (any classification)."""
         return [r for r in self.references if r.flag_name == flag_name]
 
     def dynamic(self) -> list[FlagReference]:

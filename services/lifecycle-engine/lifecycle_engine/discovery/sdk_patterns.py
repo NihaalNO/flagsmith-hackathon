@@ -13,7 +13,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum
 
+from tree_sitter import Node
+
 from ..schemas.discovery import FlagApi, FlagsmithSdk, UsageType
+from .ast_utils import text
 
 
 class BindingKind(str, Enum):
@@ -42,10 +45,6 @@ MODULE_SDK: dict[str, FlagsmithSdk] = {
 }
 
 
-def module_sdk(specifier: str) -> FlagsmithSdk | None:
-    return MODULE_SDK.get(specifier)
-
-
 # (sdk, imported name) -> binding kind. "default" is the default export, "*" a namespace import.
 EXPORTS: dict[tuple[FlagsmithSdk, str], BindingKind] = {
     (FlagsmithSdk.JS_CLIENT, "default"): BindingKind.CLIENT,
@@ -69,8 +68,7 @@ TYPE_TO_INSTANCE = {
 @dataclass(frozen=True)
 class ApiSpec:
     api: FlagApi
-    usage: UsageType
-    name_arg_index: int = 0
+    usage: UsageType  # the flag name is always the first argument
 
 
 # Methods evaluated on a receiver of the given kind.
@@ -103,7 +101,18 @@ AMBIGUOUS_METHODS: dict[str, ApiSpec] = {
     **RECEIVER_APIS[BindingKind.SERVER_FLAGS],
 }
 
+# Properties of a flag object (`flags.x.enabled`, `getFlag("x").value`) and what reading them means.
 FLAG_PROPERTY_USAGE = {
     "enabled": UsageType.BOOLEAN_EVALUATION,
     "value": UsageType.VALUE_RETRIEVAL,
 }
+
+
+def flag_property_access(node: Node, src: bytes) -> tuple[Node, UsageType] | None:
+    """For a flag-object expression followed by `.enabled` / `.value`: that property access and
+    the usage it represents; None when the object is used some other way."""
+    p = node.parent
+    if p is None or p.type != "member_expression" or p.child_by_field_name("object") != node:
+        return None
+    usage = FLAG_PROPERTY_USAGE.get(text(p.child_by_field_name("property"), src))
+    return (p, usage) if usage is not None else None

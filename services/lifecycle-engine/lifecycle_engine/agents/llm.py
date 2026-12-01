@@ -17,6 +17,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any, Callable, Protocol, runtime_checkable
+from ..schemas.planning import EvidenceRefKind, RiskLevel, StatementType
+from ..schemas.common import EvidenceDirection
 
 
 class LLMUnavailableError(Exception):
@@ -36,9 +38,11 @@ class LLMProvider(Protocol):
 class MockLLMProvider:
     """Deterministic provider for tests and development (no network).
 
-    By default it writes a narrative that cites only evidence ids present in the
-    packet. Pass `response` (dict or callable(context) -> dict) to inject arbitrary
-    output, e.g. hallucinated paths, or `fail=True` to simulate an outage.
+    By default it returns an object matching the requested schema. For a narrative schema
+    (`reasoning_summary` + `statements`) it writes a narrative that cites only evidence ids
+    present in the packet; for any other schema, a minimal valid instance. Pass `response`
+    (dict or callable(context) -> dict) to inject arbitrary output, e.g. hallucinated paths,
+    or `fail=True` to simulate an outage.
     """
 
     name = "mock"
@@ -55,36 +59,66 @@ class MockLLMProvider:
             raise LLMUnavailableError("mock provider configured to fail")
         if self.response is not None:
             return self.response(context) if callable(self.response) else self.response
-        return self._default(context)
+        props = schema.get("properties", {})
+        if "reasoning_summary" in props and "statements" in props:
+            return self._narrative(context, props)
+        return _minimal_instance(schema, schema)
 
     @staticmethod
-    def _default(ctx: dict) -> dict:
-        flag = ctx["flag_name"]
-        ev = {e["id"]: e for e in ctx["evidence"]}
-        refs = [i for i, e in ev.items() if e["kind"] == "code_reference"]
-        supports = [i for i, e in ev.items() if e["kind"].startswith("stale:") and e.get("direction") == "supports"]
-        blockers = [i for i, e in ev.items() if e["kind"] == "blocker"]
-        edits = [i for i, e in ev.items() if e["kind"] == "patch_edit"]
+    def _narrative(ctx: dict, props: dict) -> dict:
+        """A narrative over the evidence packet; only fields the schema has are returned."""
+        flag = ctx.get("flag_name", "the flag")
+        ev = {e["id"]: e for e in ctx.get("evidence", []) if "id" in e}
+        K, D = EvidenceRefKind, EvidenceDirection
+        refs = [i for i, e in ev.items() if e.get("kind") == K.CODE_REFERENCE]
+        supports = [i for i, e in ev.items() if e.get("kind") == K.STALE_SIGNAL and e.get("direction") == D.SUPPORTS]
+        blockers = [i for i, e in ev.items() if e.get("kind") == K.BLOCKER]
+        edits = [i for i, e in ev.items() if e.get("kind") == K.PATCH_EDIT]
         statements = []
         if supports:
-            statements.append({"type": "fact", "text": f"The stale assessment found {len(supports)} supporting signal(s) for '{flag}'.",
+            statements.append({"type": StatementType.FACT, "text": f"The stale assessment found {len(supports)} supporting signal(s) for '{flag}'.",
                                "evidence_ids": supports[:5]})
         if refs:
-            statements.append({"type": "fact", "text": f"'{flag}' has {len(refs)} code reference(s) that cleanup must address.",
+            statements.append({"type": StatementType.FACT, "text": f"'{flag}' has {len(refs)} code reference(s) that cleanup must address.",
                                "evidence_ids": refs[:5]})
         if blockers:
-            statements.append({"type": "hypothesis", "text": "Unresolved blockers mean the flag may still be evaluated in ways the scan cannot see.",
+            statements.append({"type": StatementType.HYPOTHESIS, "text": "Unresolved blockers mean the flag may still be evaluated in ways the scan cannot see.",
                                "evidence_ids": blockers})
-        statements.append({"type": "recommendation", "text": ctx["deterministic_recommendation"], "evidence_ids": []})
-        return {
-            "reasoning_summary": f"Mock narrative for '{flag}': stale status is {ctx['stale_status']}; "
-                                 f"recommended action is {ctx['recommended_action']}.",
-            "statements": statements,
-            "risks": [{"level": "medium", "description": "Blocker requires human review before cleanup.", "evidence_ids": [b]}
-                      for b in blockers],
-            "patch_rationale": ("The patch keeps the code path that production currently executes and removes the flag check."
-                                if edits else None),
-        }
+        recommendation = ctx.get("deterministic_recommendation") or (ctx.get("verdict") or {}).get("recommendation")
+        if recommendation:
+            statements.append({"type": StatementType.RECOMMENDATION, "text": recommendation, "evidence_ids": []})
+        facts = "; ".join(f"{k.replace('_', ' ')} is {ctx[k]}" for k in ("stale_status", "recommended_action") if k in ctx)
+        out = {"reasoning_summary": f"Mock narrative for '{flag}'" + (f": {facts}." if facts else "."), "statements": statements}
+        if "risks" in props:
+            out["risks"] = [{"level": RiskLevel.MEDIUM, "description": "Blocker requires human review before cleanup.", "evidence_ids": [b]}
+                            for b in blockers]
+        if "patch_rationale" in props:
+            out["patch_rationale"] = ("The patch keeps the code path that production currently executes and removes the flag check."
+                                      if edits else None)
+        return out
+
+
+def _minimal_instance(schema: dict, root: dict):
+    """The smallest value valid against a (simple) JSON schema: required properties only."""
+    if "$ref" in schema:
+        name = schema["$ref"].rsplit("/", 1)[-1]
+        return _minimal_instance(root.get("$defs", root.get("definitions", {}))[name], root)
+    for key in ("anyOf", "oneOf", "allOf"):
+        if key in schema:
+            return _minimal_instance(schema[key][0], root)
+    if "const" in schema:
+        return schema["const"]
+    if "enum" in schema:
+        return schema["enum"][0]
+    if "default" in schema:
+        return schema["default"]
+    kind = schema.get("type", "object")
+    if isinstance(kind, list):
+        kind = kind[0]
+    if kind == "object":
+        props = schema.get("properties", {})
+        return {k: _minimal_instance(props.get(k, {}), root) for k in schema.get("required", [])}
+    return {"array": [], "string": "", "integer": 0, "number": 0, "boolean": False, "null": None}.get(kind)
 
 
 class AnthropicProvider:
@@ -114,6 +148,15 @@ class AnthropicProvider:
             self._client = anthropic.Anthropic()
         return self._client
 
+    @staticmethod
+    def _sdk_errors() -> tuple[type[BaseException], ...]:
+        """Exceptions of the SDK (network, auth, rate limit, API status, missing credentials)."""
+        try:
+            import anthropic
+        except ImportError:  # pragma: no cover - an injected client without the SDK installed
+            return ()
+        return (anthropic.AnthropicError,)
+
     def complete_json(self, *, system: str, prompt: str, schema: dict, context: dict) -> dict:
         try:
             client = self._get_client()
@@ -130,7 +173,7 @@ class AnthropicProvider:
                 response = client.messages.create(**kwargs)
         except LLMUnavailableError:
             raise
-        except Exception as exc:  # network, auth, rate limit, validation...
+        except self._sdk_errors() as exc:  # network, auth, rate limit, API errors; bugs propagate
             raise LLMUnavailableError(f"{type(exc).__name__}: {exc}") from exc
         if response.stop_reason == "refusal":
             raise LLMUnavailableError("model declined the request (refusal)")
@@ -252,6 +295,12 @@ def _urllib_post(url: str, headers: dict, body: dict, timeout: float) -> tuple[i
         return exc.code, exc.read().decode("utf-8", "replace")
 
 
+def schema_name(schema: dict) -> str:
+    """The `json_schema.name` OpenAI-style APIs require: the schema's title (e.g. 'LLMPlanNarrative'),
+    restricted to the allowed characters, or 'response' for an untitled schema."""
+    return re.sub(r"[^A-Za-z0-9_-]", "_", str(schema.get("title") or "response"))[:64]
+
+
 class OpenAICompatibleProvider:
     """Any server implementing OpenAI's Chat Completions API: OpenAI, OpenRouter, Azure
     OpenAI-style gateways, Ollama, vLLM, LM Studio, LiteLLM...
@@ -278,12 +327,13 @@ class OpenAICompatibleProvider:
         self.model = model
         self.base_url = base_url.rstrip("/")
         self.api_key = api_key or None
-        self.json_mode = self.resolve_json_mode(json_mode)
+        self.json_mode = self.resolve_json_mode(json_mode, model)
         self.timeout_s = timeout_s
         self.max_tokens = max_tokens
         self.post = post or _urllib_post
 
-    def resolve_json_mode(self, json_mode: str) -> str:
+    def resolve_json_mode(self, json_mode: str, model: str) -> str:
+        """The JSON mode to use for `model` when the configured mode is `json_mode`."""
         return "json_schema" if json_mode == "auto" else json_mode
 
     @property
@@ -305,7 +355,7 @@ class OpenAICompatibleProvider:
                                 "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
         if self.json_mode == "json_schema":
             body["response_format"] = {"type": "json_schema",
-                                       "json_schema": {"name": "flagpilot_plan_narrative", "schema": schema, "strict": False}}
+                                       "json_schema": {"name": schema_name(schema), "schema": schema, "strict": False}}
         elif self.json_mode == "json_object":
             body["response_format"] = {"type": "json_object"}
         if self.max_tokens:
@@ -382,40 +432,50 @@ class GroqProvider(OpenAICompatibleProvider):
         super().__init__(model=model or GROQ_DEFAULT_MODEL, base_url=base_url or GROQ_BASE_URL,
                          api_key=api_key, json_mode=json_mode, **kw)
 
-    def resolve_json_mode(self, json_mode: str) -> str:
+    def resolve_json_mode(self, json_mode: str, model: str) -> str:
         if json_mode != "auto":
             return json_mode
-        return "json_schema" if self.model in GROQ_JSON_SCHEMA_MODELS else "json_object"
+        return "json_schema" if model in GROQ_JSON_SCHEMA_MODELS else "json_object"
+
+
+PROVIDER_KINDS = ("groq", "openai-compatible", "anthropic", "claude-code", "mock")
+
+
+def provider_from_config(kind: str, *, model: str | None = None, base_url: str | None = None,
+                         api_key: str | None = None, json_mode: str = "auto",
+                         max_budget_usd: float | None = None) -> LLMProvider | None:
+    """Build the provider named by `kind` (one of PROVIDER_KINDS; empty means no LLM).
+
+    Raises ValueError for an unknown kind or a provider that is missing what it needs
+    (an API key, a base URL), so a misconfiguration is never mistaken for "no LLM"."""
+    kind = (kind or "").strip().lower()
+    model = (model or "").strip() or None
+    base_url = (base_url or "").strip() or None
+    api_key = (api_key or "").strip() or None
+    json_mode = (json_mode or "auto").strip().lower()
+    if not kind:
+        return None
+    if kind == "groq":
+        return GroqProvider(model=model, api_key=api_key, base_url=base_url, json_mode=json_mode)
+    if kind == "openai-compatible":
+        return OpenAICompatibleProvider(model=model or "", base_url=base_url or "", api_key=api_key, json_mode=json_mode)
+    if kind == "claude-code":
+        return ClaudeCodeProvider(model=model, **({"max_budget_usd": max_budget_usd} if max_budget_usd is not None else {}))
+    if kind == "anthropic":
+        return AnthropicProvider(**({"model": model} if model else {}))
+    if kind == "mock":
+        return MockLLMProvider()
+    raise ValueError(f"unknown LLM provider '{kind}' (one of: {', '.join(PROVIDER_KINDS)})")
 
 
 def provider_from_env() -> LLMProvider | None:
-    """`FLAGPILOT_LLM_PROVIDER` = 'groq' | 'openai-compatible' | 'claude-code' | 'anthropic' | 'mock' | unset.
+    """Build the provider from `FLAGPILOT_LLM_*` environment variables (see provider_from_config).
 
-    openai-compatible reads FLAGPILOT_LLM_MODEL, FLAGPILOT_LLM_BASE_URL, optional
-    FLAGPILOT_LLM_API_KEY and FLAGPILOT_LLM_JSON_MODE (auto | json_schema | json_object | none).
-    groq reads GROQ_API_KEY (or FLAGPILOT_LLM_API_KEY), optional FLAGPILOT_LLM_MODEL
-    (default openai/gpt-oss-120b), FLAGPILOT_LLM_BASE_URL and FLAGPILOT_LLM_JSON_MODE.
-    """
-    kind = os.environ.get("FLAGPILOT_LLM_PROVIDER", "").lower()
-    if kind == "groq":
-        return GroqProvider(
-            model=os.environ.get("FLAGPILOT_LLM_MODEL") or None,
-            api_key=os.environ.get("FLAGPILOT_LLM_API_KEY") or os.environ.get("GROQ_API_KEY") or None,
-            base_url=os.environ.get("FLAGPILOT_LLM_BASE_URL") or None,
-            json_mode=os.environ.get("FLAGPILOT_LLM_JSON_MODE", "auto").lower(),
-        )
-    if kind == "openai-compatible":
-        return OpenAICompatibleProvider(
-            model=os.environ.get("FLAGPILOT_LLM_MODEL", ""),
-            base_url=os.environ.get("FLAGPILOT_LLM_BASE_URL", ""),
-            api_key=os.environ.get("FLAGPILOT_LLM_API_KEY") or None,
-            json_mode=os.environ.get("FLAGPILOT_LLM_JSON_MODE", "auto").lower(),
-        )
-    if kind == "claude-code":
-        return ClaudeCodeProvider(model=os.environ.get("FLAGPILOT_LLM_MODEL") or None,
-                                  max_budget_usd=float(os.environ.get("FLAGPILOT_LLM_MAX_BUDGET_USD", "1.0")))
-    if kind == "anthropic":
-        return AnthropicProvider(model=os.environ.get("FLAGPILOT_LLM_MODEL", "claude-opus-5-5"))
-    if kind == "mock":
-        return MockLLMProvider()
-    return None
+    groq also accepts GROQ_API_KEY when FLAGPILOT_LLM_API_KEY is unset."""
+    env = os.environ.get
+    kind = env("FLAGPILOT_LLM_PROVIDER", "")
+    budget = env("FLAGPILOT_LLM_MAX_BUDGET_USD")
+    return provider_from_config(
+        kind, model=env("FLAGPILOT_LLM_MODEL"), base_url=env("FLAGPILOT_LLM_BASE_URL"),
+        api_key=env("FLAGPILOT_LLM_API_KEY") or (env("GROQ_API_KEY") if kind.strip().lower() == "groq" else None),
+        json_mode=env("FLAGPILOT_LLM_JSON_MODE", "auto"), max_budget_usd=float(budget) if budget else None)

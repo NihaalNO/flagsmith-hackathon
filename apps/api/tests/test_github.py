@@ -1,73 +1,10 @@
-import io
-import json
-import tarfile
-
 import httpx
-import pytest
+import jwt
 from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric import rsa
 
-from app.main import app
 from app.services.code_scan import scan_tarball
-from app.services.github import GitHubAppClient, get_github_client_factory
-
-KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-PEM = KEY.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.TraditionalOpenSSL,
-                        serialization.NoEncryption()).decode()
-
-
-def make_tarball(files: dict[str, str]) -> bytes:
-    buf = io.BytesIO()
-    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
-        for path, content in files.items():
-            data = content.encode()
-            info = tarfile.TarInfo(f"acme-web-abc123/{path}")
-            info.size = len(data)
-            tar.addfile(info, io.BytesIO(data))
-    return buf.getvalue()
-
-
-REPO_FILES = {
-    "src/checkout.ts": "if (flags.isEnabled('new_checkout')) {\n  render();\n}\nconst x = new_checkout_v2;\n",
-    "src/banner.py": "show = client.is_enabled(\"promo_banner\")\n# promo_banner is old\n",
-    "node_modules/lib/index.js": "new_checkout\n",          # skipped dir
-    "assets/logo.png": "new_checkout",                       # skipped suffix
-    "README.md": "Nothing here",
-}
-
-
-class FakeGitHub:
-    def __init__(self):
-        self.requests: list[httpx.Request] = []
-
-    def handler(self, req: httpx.Request) -> httpx.Response:
-        self.requests.append(req)
-        auth = req.headers.get("Authorization", "")
-        p = req.url.path
-        if p == "/app/installations":
-            assert auth.startswith("Bearer ")
-            return httpx.Response(200, json=[{"id": 42, "account": {"login": "acme"}}])
-        if p == "/app/installations/42/access_tokens":
-            assert auth.startswith("Bearer ")
-            return httpx.Response(201, json={"token": "ghs_inst"})
-        assert auth == "token ghs_inst", f"{p} used {auth}"
-        if p == "/installation/repositories":
-            return httpx.Response(200, json={"total_count": 1, "repositories": [
-                {"id": 7, "name": "web", "full_name": "acme/web", "default_branch": "main"}]})
-        if p == "/repos/acme/web/commits/main":
-            return httpx.Response(200, json={"sha": "abc123"})
-        if p == "/repos/acme/web/tarball/abc123":
-            return httpx.Response(200, content=make_tarball(REPO_FILES),
-                                  headers={"content-type": "application/x-gzip"})
-        return httpx.Response(404, json={"message": "Not Found"})
-
-
-@pytest.fixture()
-def gh(client):
-    fake = FakeGitHub()
-    app.dependency_overrides[get_github_client_factory] = lambda: (
-        lambda: GitHubAppClient(1, PEM, transport=httpx.MockTransport(fake.handler)))
-    return fake
+from app.services.github import GitHubAppClient
+from tests.fakes import PEM, REPO_FILES, FakeFlagsmith, FakeGitHub, add_flagsmith, make_tarball, use_flagsmith
 
 
 def test_scanner_matches_whole_identifiers_and_skips_noise():
@@ -79,10 +16,18 @@ def test_scanner_matches_whole_identifiers_and_skips_noise():
 
 
 def test_app_jwt_is_valid_rs256():
-    import jwt
     tok = GitHubAppClient(123, PEM).app_jwt()
-    claims = jwt.decode(tok, KEY.public_key(), algorithms=["RS256"])
+    public = serialization.load_pem_private_key(PEM.encode(), None).public_key()
+    claims = jwt.decode(tok, public, algorithms=["RS256"])
     assert claims["iss"] == "123" and claims["exp"] - claims["iat"] <= 600
+
+
+def test_installation_token_is_reused_within_a_client():
+    fake = FakeGitHub()
+    with GitHubAppClient(1, PEM, transport=httpx.MockTransport(fake.handler)) as gh:
+        gh.list_installation_repos("42")
+        gh.branch_head_sha("42", "acme/web", "main")
+    assert sum(q.url.path.endswith("/access_tokens") for q in fake.requests) == 1
 
 
 def test_sync_scan_and_references(client, gh):
@@ -91,7 +36,7 @@ def test_sync_scan_and_references(client, gh):
 
     r = client.post("/api/github/sync")
     assert r.status_code == 200, r.text
-    assert r.json() == {"installations": 1, "repositories_added": 1, "repositories_updated": 0,
+    assert r.json() == {"repositories_added": 1, "repositories_updated": 0,
                         "repositories": ["acme/web"], "projects_created": [], "projects_linked": [],
                         "project_errors": ["No Flagsmith integration with an API key; projects not created"]}
     repo = client.get("/api/repositories").json()[0]
@@ -112,8 +57,6 @@ def test_sync_scan_and_references(client, gh):
     client.post(f"/api/repositories/{repo['id']}/scan")
     assert len(client.get(f"/api/flags/{promo['id']}/references").json()) == 2
     assert client.post("/api/github/sync").json()["repositories_updated"] == 1
-    # The installation token was fetched once per client, not per request.
-    assert sum(q.url.path.endswith("/access_tokens") for q in gh.requests) == 4
 
 
 def test_scan_requires_app_connected_repo(client, gh):
@@ -129,21 +72,13 @@ def test_install_url(client, monkeypatch):
 
 
 def test_each_repo_gets_its_own_flagsmith_project(client, gh):
-    from tests.test_flagsmith import GOOD_KEY, FakeFlagsmith
-    from app.core.security import decrypt_secret
-    from app.services.flagsmith import FlagsmithClient, get_flagsmith_client_factory
-
-    fs = FakeFlagsmith()
-    app.dependency_overrides[get_flagsmith_client_factory] = lambda: (
-        lambda integ: FlagsmithClient(decrypt_secret(integ.encrypted_secret),
-                                      transport=httpx.MockTransport(fs.handler)))
-    integ = client.post("/api/integrations", json={
-        "provider": "flagsmith", "name": "Flagsmith", "api_token": GOOD_KEY}).json()
+    fs = use_flagsmith(FakeFlagsmith())
+    integ = add_flagsmith(client)
 
     # 1. GitHub sync creates a Flagsmith project named after the repo.
     r = client.post("/api/github/sync").json()
     assert r["projects_created"] == ["acme/web"] and r["project_errors"] == []
-    assert fs.projects[-1] == {"id": 6, "name": "acme/web", "organisation": 1}
+    assert {"id": 6, "name": "acme/web", "organisation": 1} in fs.projects
     repo = client.get("/api/repositories").json()[0]
     assert repo["flagsmith_project_id"] == 6
     # Re-sync doesn't create it again.
@@ -168,3 +103,13 @@ def test_each_repo_gets_its_own_flagsmith_project(client, gh):
     # 4. Scan only looks for this project's flags (promo_banner is local-only -> ignored).
     scan = client.post(f"/api/repositories/{repo['id']}/scan").json()
     assert scan["flags"] == [{"flag": "new_checkout", "references": 1}]
+
+
+def test_repository_names_are_unique_per_workspace_only(client, gh):
+    """Another workspace may register a repository this one has; it neither fails nor learns it exists."""
+    from tests.db import seed_workspace
+
+    assert client.post("/api/github/sync").status_code == 200
+    seed_workspace("ws-two", installation_id="88", login="two", members=("user-1",))
+    r = client.post("/api/repositories", json={"full_name": "acme/web"}, headers={"X-Workspace-Id": "ws-two"})
+    assert r.status_code == 201, r.text

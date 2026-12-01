@@ -1,11 +1,9 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
-
 import pytest
 
 from lifecycle_engine.analyzers.code_intelligence import CodeIntelligence
-from lifecycle_engine.analyzers.dynamic import may_match
+from lifecycle_engine.discovery.scanner import CodebaseSnapshot
 from lifecycle_engine.schemas.analysis import (
     BranchKind,
     FallbackKind,
@@ -20,22 +18,15 @@ from lifecycle_engine.schemas.flags import EnvironmentFlagState, FlagConfigurati
 
 
 @pytest.fixture(scope="module")
-def ci(sample_targets_module):
-    return CodeIntelligence.from_targets(sample_targets_module)
-
-
-@pytest.fixture(scope="module")
-def sample_targets_module():
-    from tests.conftest import CHECKOUT, PRICING
-
-    return [CHECKOUT, PRICING]
+def ci(sample_targets):
+    return CodeIntelligence(CodebaseSnapshot(sample_targets))
 
 
 @pytest.fixture
 def analyze(make_repo):
     def _a(files, flag, config=None):
         root = make_repo(files)
-        return CodeIntelligence.from_targets([RepositoryTarget(repository="t/r", root_path=str(root))]).analyze(flag, config)
+        return CodeIntelligence(CodebaseSnapshot([RepositoryTarget(repository="t/r", root_path=str(root))])).analyze(flag, config)
 
     return _a
 
@@ -64,6 +55,9 @@ def test_if_else_paths(analyze):
     ('f.hasFeature("x") === false', Polarity.NEGATIVE),
     ('!(f.hasFeature("x") !== true)', Polarity.POSITIVE),
     ('(await f.hasFeature("x"))', Polarity.POSITIVE),
+    ('f.hasFeature("x") satisfies boolean', Polarity.POSITIVE),
+    ('!(f.hasFeature("x") as boolean)', Polarity.NEGATIVE),
+    ('(<boolean>f.hasFeature("x")) === false', Polarity.NEGATIVE),
 ])
 def test_polarity_normalisation(analyze, cond, polarity):
     r = analyze({"a.ts": f"""
@@ -188,14 +182,18 @@ def test_unreferenced_flag_reports_uncertainty(ci):
     assert any(u.kind == UncertaintyKind.NO_REFERENCES_FOUND and "does not prove" in u.description for u in r.uncertainties)
 
 
-def test_dynamic_reference_matching():
-    from lifecycle_engine.schemas.discovery import FlagReference
-
-    def ref(expr):
-        return FlagReference.model_construct(is_dynamic=True, argument_expression=expr, flag_name=None)
-
-    assert may_match(ref("name"), "anything")
-    assert may_match(ref("`exp_${x}`"), "exp_checkout")
-    assert not may_match(ref("`exp_${x}`"), "new_checkout")
-    assert not may_match(ref('"beta_" + x'), "new_checkout")
-    assert may_match(ref('"beta_" + x'), "beta_ui")
+def test_dynamic_references_that_cannot_produce_the_name_are_excluded(analyze):
+    r = analyze({"a.ts": """
+        import f from "flagsmith";
+        export const any = (name: string) => f.hasFeature(name);
+        export const exp = (x: string) => f.hasFeature(`exp_${x}`);
+        export const beta = (x: string) => f.hasFeature("beta_" + x);
+    """}, "exp_checkout")
+    assert [d.argument_expression for d in r.unresolved_dynamic_references] == ["name", "`exp_${x}`"]
+    r = analyze({"a.ts": """
+        import f from "flagsmith";
+        export const any = (name: string) => f.hasFeature(name);
+        export const exp = (x: string) => f.hasFeature(`exp_${x}`);
+        export const beta = (x: string) => f.hasFeature("beta_" + x);
+    """}, "beta_ui")
+    assert [d.argument_expression for d in r.unresolved_dynamic_references] == ["name", '"beta_" + x']

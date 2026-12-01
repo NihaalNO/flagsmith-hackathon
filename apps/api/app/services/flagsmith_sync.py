@@ -18,10 +18,10 @@ from sqlalchemy.orm import Session
 from app.models.base import utc_now
 from app.models.flag import Flag
 from app.models.flag_environment_state import FlagEnvironmentState
-from app.models.integration import Integration
+from app.models.integration import Integration, IntegrationStatus, Provider
 from app.models.repository import Repository
 from app.services import audit
-from app.services.flagsmith import FlagsmithClient, FlagsmithError
+from app.services.flagsmith import FlagsmithClient, FlagsmithError, multivariate_options
 
 DEFAULT_ENVIRONMENT_NAME = "Development"
 
@@ -60,24 +60,8 @@ def _feature_metadata(feature: dict, tags: dict[int, str]) -> dict:
             int(o["id"]) if isinstance(o, dict) else int(o) for o in owners],
         "flagsmith_type": feature.get("type") or None,
         "is_archived_in_flagsmith": bool(feature.get("is_archived", False)),
-        "flagsmith_variants": _variants(feature),
+        "flagsmith_variants": multivariate_options(feature),
     }
-
-
-def _variants(feature: dict) -> list[dict] | None:
-    """Multivariate options: [{"option_id", "value", "default_allocation"}]; None when absent."""
-    options = feature.get("multivariate_options")
-    if options is None:
-        return None
-    out = []
-    for o in options:
-        kind = (o.get("type") or "").lower()
-        value = {"unicode": o.get("string_value"), "int": o.get("integer_value"), "bool": o.get("boolean_value")}.get(kind)
-        if value is None:
-            value = next((o[k] for k in ("string_value", "integer_value", "boolean_value") if o.get(k) is not None), None)
-        out.append({"option_id": o.get("id"), "value": value,
-                    "default_allocation": float(o.get("default_percentage_allocation") or 0)})
-    return out
 
 
 def _split(fs: dict) -> float | None:
@@ -167,7 +151,7 @@ def _projects_to_sync(db: Session, integration: Integration, visible: dict[int, 
         ids.append(pid)
     repos = db.scalars(select(Repository).where(Repository.flagsmith_project_id.is_not(None))
                        .order_by(Repository.full_name)).all()
-    live = set(db.scalars(select(Integration.id).where(Integration.provider == "flagsmith")))
+    live = set(db.scalars(select(Integration.id).where(Integration.provider == Provider.FLAGSMITH)))
     for repo in repos:
         pid = int(repo.flagsmith_project_id)
         if repo.flagsmith_integration_id is not None and repo.flagsmith_integration_id not in live:
@@ -305,7 +289,7 @@ def sync_flagsmith(db: Session, integration: Integration, client: FlagsmithClien
     stats["missing_in_flagsmith"] = [f.name for f in linked
                                      if f.flagsmith_id not in seen_ids and f.flagsmith_project_id not in skipped]
 
-    integration.status, integration.status_detail = "connected", None
+    integration.status, integration.status_detail = IntegrationStatus.CONNECTED, None
     integration.last_synced_at = utc_now()
     audit.record(db, "integration.synced", "integration", integration.id, dict(stats))
     return stats

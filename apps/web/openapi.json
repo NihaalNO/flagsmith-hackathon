@@ -1,0 +1,6808 @@
+{
+  "components": {
+    "schemas": {
+      "Activity": {
+        "enum": [
+          "active",
+          "inactive",
+          "unknown"
+        ],
+        "title": "Activity",
+        "type": "string"
+      },
+      "AnalysisRepository": {
+        "properties": {
+          "commit_sha": {
+            "title": "Commit Sha",
+            "type": "string"
+          },
+          "full_name": {
+            "title": "Full Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "full_name",
+          "commit_sha"
+        ],
+        "title": "AnalysisRepository",
+        "type": "object"
+      },
+      "AnalyzeRequest": {
+        "properties": {
+          "use_llm": {
+            "default": true,
+            "description": "Use the configured LLM provider for the plan narrative, if any.",
+            "title": "Use Llm",
+            "type": "boolean"
+          }
+        },
+        "title": "AnalyzeRequest",
+        "type": "object"
+      },
+      "AuditAction": {
+        "description": "Everything FlagPilot records. The web app describes each one (apps/web/src/lib/audit.ts).",
+        "enum": [
+          "experiment.concluded",
+          "experiment.created",
+          "experiment.deleted",
+          "experiment.key_rotated",
+          "experiment.proposed",
+          "experiment.started",
+          "experiment.stopped",
+          "experiment.updated",
+          "flag.analyzed",
+          "flag.created",
+          "flag.deleted",
+          "flag.imported",
+          "flag.lifecycle_changed",
+          "flag.linked_to_flagsmith",
+          "flag.synced",
+          "flag.updated",
+          "flagsmith.project_created",
+          "github.synced",
+          "integration.connected",
+          "integration.created",
+          "integration.deleted",
+          "integration.error",
+          "integration.synced",
+          "integration.updated",
+          "repository.created",
+          "repository.deleted",
+          "repository.flagsmith_project_linked",
+          "repository.scanned"
+        ],
+        "title": "AuditAction",
+        "type": "string"
+      },
+      "AuditLogResponse": {
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "actor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "details": {
+            "additionalProperties": true,
+            "title": "Details",
+            "type": "object"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "resource_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resource Id"
+          },
+          "resource_type": {
+            "title": "Resource Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "resource_type",
+          "resource_id",
+          "actor",
+          "details",
+          "created_at"
+        ],
+        "title": "AuditLogResponse",
+        "type": "object"
+      },
+      "ConcludeRequest": {
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "winner": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_.\\-]{1,100}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Variant to roll out, or null for none.",
+            "title": "Winner"
+          }
+        },
+        "title": "ConcludeRequest",
+        "type": "object"
+      },
+      "ConnectionTestResult": {
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "ok": {
+            "title": "Ok",
+            "type": "boolean"
+          },
+          "organisations": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Organisations",
+            "type": "array"
+          }
+        },
+        "required": [
+          "ok",
+          "detail",
+          "organisations"
+        ],
+        "title": "ConnectionTestResult",
+        "type": "object"
+      },
+      "Decision": {
+        "enum": [
+          "keep_running",
+          "trending",
+          "winner",
+          "control_better",
+          "no_significant_difference",
+          "invalid"
+        ],
+        "title": "Decision",
+        "type": "string"
+      },
+      "EvidenceDirection": {
+        "enum": [
+          "supports",
+          "opposes",
+          "neutral"
+        ],
+        "title": "EvidenceDirection",
+        "type": "string"
+      },
+      "EvidenceRef": {
+        "additionalProperties": false,
+        "description": "One citable fact of an evidence packet. Structured fields carry what the planner and\nthe LLM need (what kind of fact, which stale signal, for or against); `summary` is prose.",
+        "properties": {
+          "direction": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EvidenceDirection"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For stale_signal evidence: for or against staleness."
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "is_hypothesis": {
+            "default": false,
+            "description": "For analysis findings that depend on assumptions.",
+            "title": "Is Hypothesis",
+            "type": "boolean"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EvidenceRefKind"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourceSpan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "signal": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StaleSignal"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For stale_signal evidence: what it is about."
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "summary",
+          "location",
+          "signal",
+          "direction",
+          "is_hypothesis"
+        ],
+        "title": "EvidenceRef",
+        "type": "object"
+      },
+      "EvidenceRefKind": {
+        "enum": [
+          "code_reference",
+          "dynamic_reference",
+          "branch",
+          "related_symbol",
+          "related_test",
+          "analysis_finding",
+          "stale_signal",
+          "blocker",
+          "missing_evidence",
+          "patch_edit",
+          "manual_step"
+        ],
+        "title": "EvidenceRefKind",
+        "type": "string"
+      },
+      "ExperimentAnalysis": {
+        "additionalProperties": false,
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/Decision"
+          },
+          "design": {
+            "$ref": "#/components/schemas/ExperimentDesign"
+          },
+          "progress": {
+            "description": "Share of the planned sample collected (smallest variant).",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Progress",
+            "type": "number"
+          },
+          "sample_ratio": {
+            "$ref": "#/components/schemas/SampleRatioCheck"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          },
+          "total_conversions": {
+            "title": "Total Conversions",
+            "type": "integer"
+          },
+          "total_exposures": {
+            "title": "Total Exposures",
+            "type": "integer"
+          },
+          "variants": {
+            "items": {
+              "$ref": "#/components/schemas/VariantResult"
+            },
+            "title": "Variants",
+            "type": "array"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          },
+          "winner": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Winner"
+          }
+        },
+        "required": [
+          "decision",
+          "winner",
+          "summary",
+          "variants",
+          "sample_ratio",
+          "total_exposures",
+          "total_conversions",
+          "progress",
+          "warnings",
+          "design"
+        ],
+        "title": "ExperimentAnalysis",
+        "type": "object"
+      },
+      "ExperimentCreate": {
+        "properties": {
+          "alpha": {
+            "default": 0.05,
+            "maximum": 0.2,
+            "minimum": 0.001,
+            "title": "Alpha",
+            "type": "number"
+          },
+          "environment_name": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Environment Name"
+          },
+          "hypothesis": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hypothesis"
+          },
+          "minimum_detectable_effect": {
+            "default": 0.1,
+            "description": "Relative lift worth detecting (0.1 = +10%).",
+            "maximum": 5.0,
+            "minimum": 0.01,
+            "title": "Minimum Detectable Effect",
+            "type": "number"
+          },
+          "name": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "primary_metric": {
+            "examples": [
+              "checkout_completed"
+            ],
+            "pattern": "^[A-Za-z0-9_.\\-]{1,100}$",
+            "title": "Primary Metric",
+            "type": "string"
+          },
+          "variants": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ExperimentVariant-Input"
+                },
+                "maxItems": 10,
+                "minItems": 2,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Omit to use the flag's multivariate options from Flagsmith (control = the flag's own value).",
+            "title": "Variants"
+          }
+        },
+        "required": [
+          "name",
+          "primary_metric"
+        ],
+        "title": "ExperimentCreate",
+        "type": "object"
+      },
+      "ExperimentDesign": {
+        "additionalProperties": false,
+        "properties": {
+          "alpha": {
+            "default": 0.05,
+            "exclusiveMaximum": 0.5,
+            "exclusiveMinimum": 0.0,
+            "title": "Alpha",
+            "type": "number"
+          },
+          "min_exposures_per_variant": {
+            "default": 100,
+            "minimum": 1.0,
+            "title": "Min Exposures Per Variant",
+            "type": "integer"
+          },
+          "minimum_detectable_effect": {
+            "default": 0.1,
+            "description": "Smallest relative lift worth detecting (0.1 = +10%).",
+            "exclusiveMinimum": 0.0,
+            "maximum": 5.0,
+            "title": "Minimum Detectable Effect",
+            "type": "number"
+          },
+          "power": {
+            "default": 0.8,
+            "exclusiveMaximum": 1.0,
+            "exclusiveMinimum": 0.5,
+            "title": "Power",
+            "type": "number"
+          },
+          "srm_alpha": {
+            "default": 0.001,
+            "exclusiveMaximum": 0.1,
+            "exclusiveMinimum": 0.0,
+            "title": "Srm Alpha",
+            "type": "number"
+          }
+        },
+        "required": [
+          "alpha",
+          "power",
+          "minimum_detectable_effect",
+          "min_exposures_per_variant",
+          "srm_alpha"
+        ],
+        "title": "ExperimentDesign",
+        "type": "object"
+      },
+      "ExperimentEvent": {
+        "properties": {
+          "subject_id": {
+            "description": "Stable user/session id; only a hash is stored.",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Subject Id",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "exposure",
+              "conversion"
+            ],
+            "title": "Type",
+            "type": "string"
+          },
+          "variant": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_.\\-]{1,100}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Required for exposures.",
+            "title": "Variant"
+          }
+        },
+        "required": [
+          "type",
+          "subject_id"
+        ],
+        "title": "ExperimentEvent",
+        "type": "object"
+      },
+      "ExperimentEvents": {
+        "properties": {
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/ExperimentEvent"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "title": "Events",
+            "type": "array"
+          }
+        },
+        "required": [
+          "events"
+        ],
+        "title": "ExperimentEvents",
+        "type": "object"
+      },
+      "ExperimentEventsResult": {
+        "properties": {
+          "accepted_conversions": {
+            "title": "Accepted Conversions",
+            "type": "integer"
+          },
+          "accepted_exposures": {
+            "title": "Accepted Exposures",
+            "type": "integer"
+          },
+          "duplicates": {
+            "description": "Repeat exposures/conversions of the same subject (counted once).",
+            "title": "Duplicates",
+            "type": "integer"
+          },
+          "not_exposed": {
+            "description": "Conversions from subjects with no exposure (ignored).",
+            "title": "Not Exposed",
+            "type": "integer"
+          },
+          "unknown_variants": {
+            "description": "Exposures for a variant the experiment doesn't have (ignored).",
+            "title": "Unknown Variants",
+            "type": "integer"
+          },
+          "variant_conflicts": {
+            "description": "Subjects reported in a second variant (first one kept).",
+            "title": "Variant Conflicts",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "accepted_exposures",
+          "accepted_conversions",
+          "duplicates",
+          "not_exposed",
+          "variant_conflicts",
+          "unknown_variants"
+        ],
+        "title": "ExperimentEventsResult",
+        "type": "object"
+      },
+      "ExperimentProposal-Input": {
+        "properties": {
+          "control": {
+            "$ref": "#/components/schemas/ProposalValue-Input"
+          },
+          "files": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5,
+            "title": "Files",
+            "type": "array"
+          },
+          "flag_name": {
+            "pattern": "^[a-z][a-z0-9_]{2,59}$",
+            "title": "Flag Name",
+            "type": "string"
+          },
+          "hypothesis": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Hypothesis",
+            "type": "string"
+          },
+          "primary_metric": {
+            "pattern": "^[A-Za-z0-9_.\\-]{1,100}$",
+            "title": "Primary Metric",
+            "type": "string"
+          },
+          "rationale": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Rationale",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "variants": {
+            "items": {
+              "$ref": "#/components/schemas/ProposalValue-Input"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Variants",
+            "type": "array"
+          }
+        },
+        "required": [
+          "flag_name",
+          "title",
+          "primary_metric",
+          "control",
+          "variants"
+        ],
+        "title": "ExperimentProposal",
+        "type": "object"
+      },
+      "ExperimentProposal-Output": {
+        "properties": {
+          "control": {
+            "$ref": "#/components/schemas/ProposalValue-Output"
+          },
+          "files": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 5,
+            "title": "Files",
+            "type": "array"
+          },
+          "flag_name": {
+            "pattern": "^[a-z][a-z0-9_]{2,59}$",
+            "title": "Flag Name",
+            "type": "string"
+          },
+          "hypothesis": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Hypothesis",
+            "type": "string"
+          },
+          "primary_metric": {
+            "pattern": "^[A-Za-z0-9_.\\-]{1,100}$",
+            "title": "Primary Metric",
+            "type": "string"
+          },
+          "rationale": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Rationale",
+            "type": "string"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Title",
+            "type": "string"
+          },
+          "variants": {
+            "items": {
+              "$ref": "#/components/schemas/ProposalValue-Output"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Variants",
+            "type": "array"
+          }
+        },
+        "required": [
+          "flag_name",
+          "title",
+          "hypothesis",
+          "primary_metric",
+          "control",
+          "variants",
+          "files",
+          "rationale"
+        ],
+        "title": "ExperimentProposal",
+        "type": "object"
+      },
+      "ExperimentResponse": {
+        "properties": {
+          "actions": {
+            "description": "What can be done with the experiment now",
+            "items": {
+              "enum": [
+                "start",
+                "stop",
+                "conclude",
+                "rotate-key",
+                "delete"
+              ],
+              "type": "string"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "alpha": {
+            "title": "Alpha",
+            "type": "number"
+          },
+          "concluded_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concluded At"
+          },
+          "conclusion_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conclusion Note"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By"
+          },
+          "environment_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Environment Name"
+          },
+          "flag_id": {
+            "title": "Flag Id",
+            "type": "string"
+          },
+          "flag_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flag Name"
+          },
+          "hypothesis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hypothesis"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "minimum_detectable_effect": {
+            "title": "Minimum Detectable Effect",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "primary_metric": {
+            "title": "Primary Metric",
+            "type": "string"
+          },
+          "results": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExperimentAnalysis"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The engine's statistics on the events so far"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ExperimentStatus"
+          },
+          "stopped_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stopped At"
+          },
+          "variants": {
+            "items": {
+              "$ref": "#/components/schemas/ExperimentVariant-Output"
+            },
+            "title": "Variants",
+            "type": "array"
+          },
+          "winner": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Winner"
+          }
+        },
+        "required": [
+          "id",
+          "flag_id",
+          "flag_name",
+          "name",
+          "hypothesis",
+          "primary_metric",
+          "environment_name",
+          "variants",
+          "minimum_detectable_effect",
+          "alpha",
+          "status",
+          "started_at",
+          "stopped_at",
+          "concluded_at",
+          "winner",
+          "conclusion_note",
+          "created_by",
+          "created_at",
+          "results",
+          "actions"
+        ],
+        "title": "ExperimentResponse",
+        "type": "object"
+      },
+      "ExperimentStatus": {
+        "enum": [
+          "draft",
+          "running",
+          "stopped",
+          "concluded"
+        ],
+        "title": "ExperimentStatus",
+        "type": "string"
+      },
+      "ExperimentUpdate": {
+        "description": "Name and hypothesis can change any time; the design only while the experiment is a draft.",
+        "properties": {
+          "alpha": {
+            "anyOf": [
+              {
+                "maximum": 0.2,
+                "minimum": 0.001,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alpha"
+          },
+          "environment_name": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Environment Name"
+          },
+          "hypothesis": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hypothesis"
+          },
+          "minimum_detectable_effect": {
+            "anyOf": [
+              {
+                "maximum": 5.0,
+                "minimum": 0.01,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minimum Detectable Effect"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "primary_metric": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9_.\\-]{1,100}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Primary Metric"
+          },
+          "variants": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/ExperimentVariant-Input"
+                },
+                "maxItems": 10,
+                "minItems": 2,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variants"
+          }
+        },
+        "title": "ExperimentUpdate",
+        "type": "object"
+      },
+      "ExperimentVariant-Input": {
+        "properties": {
+          "expected_share": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Planned traffic share in percent.",
+            "title": "Expected Share"
+          },
+          "flagsmith_option_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flagsmith Option Id"
+          },
+          "is_control": {
+            "default": false,
+            "title": "Is Control",
+            "type": "boolean"
+          },
+          "key": {
+            "description": "What your app reports as the variant (e.g. the flag value).",
+            "pattern": "^[A-Za-z0-9_.\\-]{1,100}$",
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "required": [
+          "key"
+        ],
+        "title": "ExperimentVariant",
+        "type": "object"
+      },
+      "ExperimentVariant-Output": {
+        "properties": {
+          "expected_share": {
+            "anyOf": [
+              {
+                "maximum": 100.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Planned traffic share in percent.",
+            "title": "Expected Share"
+          },
+          "flagsmith_option_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flagsmith Option Id"
+          },
+          "is_control": {
+            "default": false,
+            "title": "Is Control",
+            "type": "boolean"
+          },
+          "key": {
+            "description": "What your app reports as the variant (e.g. the flag value).",
+            "pattern": "^[A-Za-z0-9_.\\-]{1,100}$",
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "is_control",
+          "expected_share",
+          "flagsmith_option_id"
+        ],
+        "title": "ExperimentVariant",
+        "type": "object"
+      },
+      "ExperimentWithKey": {
+        "properties": {
+          "actions": {
+            "description": "What can be done with the experiment now",
+            "items": {
+              "enum": [
+                "start",
+                "stop",
+                "conclude",
+                "rotate-key",
+                "delete"
+              ],
+              "type": "string"
+            },
+            "title": "Actions",
+            "type": "array"
+          },
+          "alpha": {
+            "title": "Alpha",
+            "type": "number"
+          },
+          "concluded_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concluded At"
+          },
+          "conclusion_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conclusion Note"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By"
+          },
+          "environment_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Environment Name"
+          },
+          "flag_id": {
+            "title": "Flag Id",
+            "type": "string"
+          },
+          "flag_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flag Name"
+          },
+          "hypothesis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hypothesis"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "ingest_example": {
+            "title": "Ingest Example",
+            "type": "string"
+          },
+          "ingest_key": {
+            "description": "Shown once. Your app sends it as X-Experiment-Key when reporting events.",
+            "title": "Ingest Key",
+            "type": "string"
+          },
+          "minimum_detectable_effect": {
+            "title": "Minimum Detectable Effect",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "primary_metric": {
+            "title": "Primary Metric",
+            "type": "string"
+          },
+          "results": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ExperimentAnalysis"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The engine's statistics on the events so far"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ExperimentStatus"
+          },
+          "stopped_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stopped At"
+          },
+          "variants": {
+            "items": {
+              "$ref": "#/components/schemas/ExperimentVariant-Output"
+            },
+            "title": "Variants",
+            "type": "array"
+          },
+          "winner": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Winner"
+          }
+        },
+        "required": [
+          "id",
+          "flag_id",
+          "flag_name",
+          "name",
+          "hypothesis",
+          "primary_metric",
+          "environment_name",
+          "variants",
+          "minimum_detectable_effect",
+          "alpha",
+          "status",
+          "started_at",
+          "stopped_at",
+          "concluded_at",
+          "winner",
+          "conclusion_note",
+          "created_by",
+          "created_at",
+          "results",
+          "actions",
+          "ingest_key",
+          "ingest_example"
+        ],
+        "title": "ExperimentWithKey",
+        "type": "object"
+      },
+      "FlagAnalysisResponse": {
+        "properties": {
+          "activity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Activity"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null for analyses older than verdicts"
+          },
+          "cleanup_direction": {
+            "title": "Cleanup Direction",
+            "type": "string"
+          },
+          "confirmed_references": {
+            "title": "Confirmed References",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By"
+          },
+          "data_notes": {
+            "description": "What the evidence is based on, and what is approximated or missing",
+            "items": {
+              "type": "string"
+            },
+            "title": "Data Notes",
+            "type": "array"
+          },
+          "dynamic_references": {
+            "title": "Dynamic References",
+            "type": "integer"
+          },
+          "engine_version": {
+            "title": "Engine Version",
+            "type": "string"
+          },
+          "flag_id": {
+            "title": "Flag Id",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "llm_status": {
+            "title": "Llm Status",
+            "type": "string"
+          },
+          "potential_references": {
+            "title": "Potential References",
+            "type": "integer"
+          },
+          "recommended_action": {
+            "title": "Recommended Action",
+            "type": "string"
+          },
+          "repositories": {
+            "items": {
+              "$ref": "#/components/schemas/AnalysisRepository"
+            },
+            "title": "Repositories",
+            "type": "array"
+          },
+          "result": {
+            "additionalProperties": true,
+            "description": "Full engine output: analysis, stale_finding, lifecycle_evaluation, cleanup_plan, patch, flag_configuration, scan_errors. Field guide: services/lifecycle-engine/docs/api-contract.md",
+            "title": "Result",
+            "type": "object"
+          },
+          "stale_confidence": {
+            "title": "Stale Confidence",
+            "type": "number"
+          },
+          "stale_status": {
+            "$ref": "#/components/schemas/StaleStatus"
+          },
+          "suggested_state": {
+            "description": "Lifecycle state the engine suggests. A recommendation only; never applied.",
+            "title": "Suggested State",
+            "type": "string"
+          },
+          "usefulness": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Usefulness"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "verdict": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FlagVerdict"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Is the flag active, and is it still useful (null for older analyses)"
+          },
+          "verdict_confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict Confidence"
+          }
+        },
+        "required": [
+          "id",
+          "flag_id",
+          "engine_version",
+          "stale_status",
+          "stale_confidence",
+          "cleanup_direction",
+          "suggested_state",
+          "recommended_action",
+          "confirmed_references",
+          "potential_references",
+          "dynamic_references",
+          "llm_status",
+          "activity",
+          "usefulness",
+          "verdict_confidence",
+          "created_by",
+          "created_at",
+          "repositories",
+          "verdict",
+          "data_notes",
+          "result"
+        ],
+        "title": "FlagAnalysisResponse",
+        "type": "object"
+      },
+      "FlagAnalysisSummary": {
+        "properties": {
+          "activity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Activity"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "null for analyses older than verdicts"
+          },
+          "cleanup_direction": {
+            "title": "Cleanup Direction",
+            "type": "string"
+          },
+          "confirmed_references": {
+            "title": "Confirmed References",
+            "type": "integer"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "created_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created By"
+          },
+          "dynamic_references": {
+            "title": "Dynamic References",
+            "type": "integer"
+          },
+          "engine_version": {
+            "title": "Engine Version",
+            "type": "string"
+          },
+          "flag_id": {
+            "title": "Flag Id",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "llm_status": {
+            "title": "Llm Status",
+            "type": "string"
+          },
+          "potential_references": {
+            "title": "Potential References",
+            "type": "integer"
+          },
+          "recommended_action": {
+            "title": "Recommended Action",
+            "type": "string"
+          },
+          "stale_confidence": {
+            "title": "Stale Confidence",
+            "type": "number"
+          },
+          "stale_status": {
+            "$ref": "#/components/schemas/StaleStatus"
+          },
+          "suggested_state": {
+            "description": "Lifecycle state the engine suggests. A recommendation only; never applied.",
+            "title": "Suggested State",
+            "type": "string"
+          },
+          "usefulness": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Usefulness"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "verdict_confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Verdict Confidence"
+          }
+        },
+        "required": [
+          "id",
+          "flag_id",
+          "engine_version",
+          "stale_status",
+          "stale_confidence",
+          "cleanup_direction",
+          "suggested_state",
+          "recommended_action",
+          "confirmed_references",
+          "potential_references",
+          "dynamic_references",
+          "llm_status",
+          "activity",
+          "usefulness",
+          "verdict_confidence",
+          "created_by",
+          "created_at"
+        ],
+        "title": "FlagAnalysisSummary",
+        "type": "object"
+      },
+      "FlagCreate": {
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "enabled": {
+            "default": false,
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "environment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Environment"
+          },
+          "integration_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "If set, the feature is created in this Flagsmith integration's project first",
+            "title": "Integration Id"
+          },
+          "name": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner"
+          },
+          "project_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Name"
+          },
+          "repository_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "If set, the feature is created in this repository's Flagsmith project first",
+            "title": "Repository Id"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "title": "FlagCreate",
+        "type": "object"
+      },
+      "FlagEnvironmentStateResponse": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "environment_name": {
+            "title": "Environment Name",
+            "type": "string"
+          },
+          "flagsmith_environment_id": {
+            "title": "Flagsmith Environment Id",
+            "type": "integer"
+          },
+          "identity_overrides": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "None when Flagsmith doesn't report it (Edge projects)",
+            "title": "Identity Overrides"
+          },
+          "is_production": {
+            "default": false,
+            "description": "Name matches PRODUCTION_ENVIRONMENT_NAMES",
+            "title": "Is Production",
+            "type": "boolean"
+          },
+          "last_modified_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Modified At"
+          },
+          "percentage_allocation": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Multivariate split; None = no split",
+            "title": "Percentage Allocation"
+          },
+          "segment_overrides": {
+            "title": "Segment Overrides",
+            "type": "integer"
+          },
+          "synced_at": {
+            "format": "date-time",
+            "title": "Synced At",
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          }
+        },
+        "required": [
+          "flagsmith_environment_id",
+          "environment_name",
+          "is_production",
+          "enabled",
+          "value",
+          "segment_overrides",
+          "identity_overrides",
+          "percentage_allocation",
+          "last_modified_at",
+          "synced_at"
+        ],
+        "title": "FlagEnvironmentStateResponse",
+        "type": "object"
+      },
+      "FlagReferenceResponse": {
+        "properties": {
+          "commit_sha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commit Sha"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "line": {
+            "title": "Line",
+            "type": "integer"
+          },
+          "path": {
+            "title": "Path",
+            "type": "string"
+          },
+          "repository": {
+            "title": "Repository",
+            "type": "string"
+          },
+          "repository_id": {
+            "title": "Repository Id",
+            "type": "string"
+          },
+          "snippet": {
+            "title": "Snippet",
+            "type": "string"
+          },
+          "url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Url"
+          }
+        },
+        "required": [
+          "id",
+          "repository_id",
+          "repository",
+          "path",
+          "line",
+          "snippet",
+          "commit_sha",
+          "url",
+          "created_at"
+        ],
+        "title": "FlagReferenceResponse",
+        "type": "object"
+      },
+      "FlagResponse": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "environment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Environment"
+          },
+          "flagsmith_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flagsmith Id"
+          },
+          "flagsmith_project_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flagsmith Project Id"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "integration_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Integration Id"
+          },
+          "lifecycle_changed_at": {
+            "format": "date-time",
+            "title": "Lifecycle Changed At",
+            "type": "string"
+          },
+          "lifecycle_status": {
+            "$ref": "#/components/schemas/LifecycleStatus"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner"
+          },
+          "project_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Name"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "flagsmith_id",
+          "integration_id",
+          "flagsmith_project_id",
+          "owner",
+          "project_name",
+          "environment",
+          "lifecycle_status",
+          "lifecycle_changed_at",
+          "enabled",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "FlagResponse",
+        "type": "object"
+      },
+      "FlagScanCount": {
+        "properties": {
+          "flag": {
+            "title": "Flag",
+            "type": "string"
+          },
+          "references": {
+            "title": "References",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "flag",
+          "references"
+        ],
+        "title": "FlagScanCount",
+        "type": "object"
+      },
+      "FlagUpdate": {
+        "description": "Partial update. Only fields that are sent are changed.",
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enabled"
+          },
+          "environment": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Environment"
+          },
+          "owner": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Owner"
+          },
+          "project_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Project Name"
+          }
+        },
+        "title": "FlagUpdate",
+        "type": "object"
+      },
+      "FlagVerdict": {
+        "additionalProperties": false,
+        "properties": {
+          "activity": {
+            "$ref": "#/components/schemas/Activity"
+          },
+          "activity_reasons": {
+            "items": {
+              "$ref": "#/components/schemas/VerdictReason"
+            },
+            "title": "Activity Reasons",
+            "type": "array"
+          },
+          "caveats": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Caveats",
+            "type": "array"
+          },
+          "confidence": {
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Confidence",
+            "type": "number"
+          },
+          "evaluated_at": {
+            "format": "date-time",
+            "title": "Evaluated At",
+            "type": "string"
+          },
+          "evidence": {
+            "description": "Everything the reasons and statements may cite.",
+            "items": {
+              "$ref": "#/components/schemas/EvidenceRef"
+            },
+            "title": "Evidence",
+            "type": "array"
+          },
+          "explanation": {
+            "description": "Plain-language summary; written by the LLM when one is configured and its output is valid.",
+            "title": "Explanation",
+            "type": "string"
+          },
+          "flag_name": {
+            "title": "Flag Name",
+            "type": "string"
+          },
+          "is_recommendation": {
+            "const": true,
+            "default": true,
+            "title": "Is Recommendation",
+            "type": "boolean"
+          },
+          "llm": {
+            "$ref": "#/components/schemas/LLMUsage"
+          },
+          "recommendation": {
+            "title": "Recommendation",
+            "type": "string"
+          },
+          "statements": {
+            "description": "Fact / hypothesis / recommendation statements with citations.",
+            "items": {
+              "$ref": "#/components/schemas/ReasonedStatement"
+            },
+            "title": "Statements",
+            "type": "array"
+          },
+          "usefulness": {
+            "$ref": "#/components/schemas/Usefulness"
+          },
+          "usefulness_reasons": {
+            "items": {
+              "$ref": "#/components/schemas/VerdictReason"
+            },
+            "title": "Usefulness Reasons",
+            "type": "array"
+          }
+        },
+        "required": [
+          "flag_name",
+          "activity",
+          "usefulness",
+          "confidence",
+          "activity_reasons",
+          "usefulness_reasons",
+          "recommendation",
+          "explanation",
+          "statements",
+          "evidence",
+          "caveats",
+          "llm",
+          "is_recommendation",
+          "evaluated_at"
+        ],
+        "title": "FlagVerdict",
+        "type": "object"
+      },
+      "FlagVerdictSummary": {
+        "description": "The verdict columns of a FlagAnalysis row.",
+        "properties": {
+          "activity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Activity"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "analysis_id": {
+            "title": "Analysis Id",
+            "type": "string"
+          },
+          "analyzed_at": {
+            "format": "date-time",
+            "title": "Analyzed At",
+            "type": "string"
+          },
+          "confidence": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Confidence"
+          },
+          "flag_id": {
+            "title": "Flag Id",
+            "type": "string"
+          },
+          "stale_status": {
+            "$ref": "#/components/schemas/StaleStatus"
+          },
+          "usefulness": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Usefulness"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "flag_id",
+          "analysis_id",
+          "activity",
+          "usefulness",
+          "confidence",
+          "stale_status",
+          "analyzed_at"
+        ],
+        "title": "FlagVerdictSummary",
+        "type": "object"
+      },
+      "FlagsmithEnvironment": {
+        "properties": {
+          "api_key": {
+            "title": "Api Key",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "api_key"
+        ],
+        "title": "FlagsmithEnvironment",
+        "type": "object"
+      },
+      "FlagsmithProject": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "organisation": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organisation"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "organisation"
+        ],
+        "title": "FlagsmithProject",
+        "type": "object"
+      },
+      "GitHubSyncResult": {
+        "properties": {
+          "project_errors": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Project Errors",
+            "type": "array"
+          },
+          "projects_created": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Projects Created",
+            "type": "array"
+          },
+          "projects_linked": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Projects Linked",
+            "type": "array"
+          },
+          "repositories": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Repositories",
+            "type": "array"
+          },
+          "repositories_added": {
+            "title": "Repositories Added",
+            "type": "integer"
+          },
+          "repositories_updated": {
+            "title": "Repositories Updated",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "repositories_added",
+          "repositories_updated",
+          "repositories",
+          "projects_created",
+          "projects_linked",
+          "project_errors"
+        ],
+        "title": "GitHubSyncResult",
+        "type": "object"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "title": "Detail",
+            "type": "array"
+          }
+        },
+        "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "InstallUrl": {
+        "properties": {
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "title": "InstallUrl",
+        "type": "object"
+      },
+      "IntegrationConfig": {
+        "additionalProperties": true,
+        "description": "Non-secret settings. Never put tokens here; use `api_token`.",
+        "properties": {
+          "base_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Self-hosted API URL, e.g. https://flags.acme.com/api/v1",
+            "title": "Base Url"
+          },
+          "environment_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Flagsmith environment api_key whose on/off state is mirrored",
+            "title": "Environment Key"
+          },
+          "environment_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Environment mirrored for other projects (default Development)",
+            "title": "Environment Name"
+          },
+          "organisation_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Organisation new projects are created in (default: the key's first)",
+            "title": "Organisation Id"
+          },
+          "project_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Flagsmith project to sync",
+            "title": "Project Id"
+          }
+        },
+        "title": "IntegrationConfig",
+        "type": "object"
+      },
+      "IntegrationCreate": {
+        "properties": {
+          "api_token": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Write-only; stored encrypted",
+            "title": "Api Token"
+          },
+          "config": {
+            "$ref": "#/components/schemas/IntegrationConfig"
+          },
+          "name": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/Provider"
+          }
+        },
+        "required": [
+          "provider",
+          "name"
+        ],
+        "title": "IntegrationCreate",
+        "type": "object"
+      },
+      "IntegrationResponse": {
+        "properties": {
+          "config": {
+            "additionalProperties": true,
+            "title": "Config",
+            "type": "object"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "has_secret": {
+            "title": "Has Secret",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "is_default": {
+            "default": false,
+            "description": "The Flagsmith connection the workspace uses by default (new projects, flags of unlinked repositories)",
+            "title": "Is Default",
+            "type": "boolean"
+          },
+          "last_synced_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Synced At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "provider": {
+            "$ref": "#/components/schemas/Provider"
+          },
+          "status": {
+            "$ref": "#/components/schemas/IntegrationStatus"
+          },
+          "status_detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status Detail"
+          }
+        },
+        "required": [
+          "id",
+          "provider",
+          "name",
+          "status",
+          "status_detail",
+          "config",
+          "has_secret",
+          "is_default",
+          "last_synced_at",
+          "created_at"
+        ],
+        "title": "IntegrationResponse",
+        "type": "object"
+      },
+      "IntegrationStatus": {
+        "enum": [
+          "pending",
+          "connected",
+          "error"
+        ],
+        "title": "IntegrationStatus",
+        "type": "string"
+      },
+      "IntegrationUpdate": {
+        "properties": {
+          "api_token": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Write-only; replaces stored key",
+            "title": "Api Token"
+          },
+          "config": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/IntegrationConfig"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          }
+        },
+        "title": "IntegrationUpdate",
+        "type": "object"
+      },
+      "LLMStatus": {
+        "enum": [
+          "not_configured",
+          "used",
+          "unavailable",
+          "rejected_invalid_output"
+        ],
+        "title": "LLMStatus",
+        "type": "string"
+      },
+      "LLMUsage": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "status": {
+            "$ref": "#/components/schemas/LLMStatus"
+          },
+          "validation_errors": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Validation Errors",
+            "type": "array"
+          }
+        },
+        "required": [
+          "status",
+          "provider",
+          "model",
+          "validation_errors",
+          "error"
+        ],
+        "title": "LLMUsage",
+        "type": "object"
+      },
+      "LaunchRequest": {
+        "properties": {
+          "minimum_detectable_effect": {
+            "default": 0.1,
+            "maximum": 5.0,
+            "minimum": 0.01,
+            "title": "Minimum Detectable Effect",
+            "type": "number"
+          },
+          "proposals": {
+            "items": {
+              "$ref": "#/components/schemas/ExperimentProposal-Input"
+            },
+            "maxItems": 3,
+            "minItems": 1,
+            "title": "Proposals",
+            "type": "array"
+          },
+          "start": {
+            "default": true,
+            "description": "Start collecting events right away",
+            "title": "Start",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "proposals"
+        ],
+        "title": "LaunchRequest",
+        "type": "object"
+      },
+      "LaunchResult": {
+        "properties": {
+          "errors": {
+            "description": "Proposals that couldn't be launched, and why (the others still were)",
+            "items": {
+              "type": "string"
+            },
+            "title": "Errors",
+            "type": "array"
+          },
+          "launched": {
+            "items": {
+              "$ref": "#/components/schemas/ExperimentWithKey"
+            },
+            "title": "Launched",
+            "type": "array"
+          }
+        },
+        "required": [
+          "launched",
+          "errors"
+        ],
+        "title": "LaunchResult",
+        "type": "object"
+      },
+      "LifecycleMove": {
+        "properties": {
+          "forward": {
+            "description": "Later in the lifecycle (false: a step back)",
+            "title": "Forward",
+            "type": "boolean"
+          },
+          "to": {
+            "$ref": "#/components/schemas/LifecycleStatus"
+          }
+        },
+        "required": [
+          "to",
+          "forward"
+        ],
+        "title": "LifecycleMove",
+        "type": "object"
+      },
+      "LifecycleStatus": {
+        "enum": [
+          "created",
+          "in_development",
+          "testing",
+          "rolling_out",
+          "fully_released",
+          "ready_for_cleanup",
+          "cleanup_in_progress",
+          "retired"
+        ],
+        "title": "LifecycleStatus",
+        "type": "string"
+      },
+      "LifecycleTransition": {
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "status": {
+            "$ref": "#/components/schemas/LifecycleStatus"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "LifecycleTransition",
+        "type": "object"
+      },
+      "ProposalValue-Input": {
+        "properties": {
+          "description": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Description",
+            "type": "string"
+          },
+          "key": {
+            "description": "What the app reports as the variant",
+            "pattern": "^[A-Za-z0-9_.\\-]{1,100}$",
+            "title": "Key",
+            "type": "string"
+          },
+          "value": {
+            "description": "The flag value served in Flagsmith",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "value"
+        ],
+        "title": "ProposalValue",
+        "type": "object"
+      },
+      "ProposalValue-Output": {
+        "properties": {
+          "description": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Description",
+            "type": "string"
+          },
+          "key": {
+            "description": "What the app reports as the variant",
+            "pattern": "^[A-Za-z0-9_.\\-]{1,100}$",
+            "title": "Key",
+            "type": "string"
+          },
+          "value": {
+            "description": "The flag value served in Flagsmith",
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Value",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "value",
+          "description"
+        ],
+        "title": "ProposalValue",
+        "type": "object"
+      },
+      "ProposalsResponse": {
+        "properties": {
+          "commit_sha": {
+            "title": "Commit Sha",
+            "type": "string"
+          },
+          "llm": {
+            "description": "provider:model that wrote the proposals",
+            "title": "Llm",
+            "type": "string"
+          },
+          "proposals": {
+            "items": {
+              "$ref": "#/components/schemas/ExperimentProposal-Output"
+            },
+            "title": "Proposals",
+            "type": "array"
+          },
+          "repository": {
+            "title": "Repository",
+            "type": "string"
+          }
+        },
+        "required": [
+          "repository",
+          "commit_sha",
+          "llm",
+          "proposals"
+        ],
+        "title": "ProposalsResponse",
+        "type": "object"
+      },
+      "ProposeRequest": {
+        "properties": {
+          "focus": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Optional steer, e.g. 'signup flow' or 'pricing page'",
+            "title": "Focus"
+          }
+        },
+        "title": "ProposeRequest",
+        "type": "object"
+      },
+      "Provider": {
+        "enum": [
+          "flagsmith",
+          "github"
+        ],
+        "title": "Provider",
+        "type": "string"
+      },
+      "ReasonedStatement": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence Ids",
+            "type": "array"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/components/schemas/StatementType"
+          }
+        },
+        "required": [
+          "type",
+          "text",
+          "evidence_ids"
+        ],
+        "title": "ReasonedStatement",
+        "type": "object"
+      },
+      "RepositoryCreate": {
+        "properties": {
+          "default_branch": {
+            "default": "main",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Default Branch",
+            "type": "string"
+          },
+          "full_name": {
+            "examples": [
+              "acme/web-app"
+            ],
+            "maxLength": 255,
+            "minLength": 3,
+            "pattern": "^[\\w.-]+/[\\w.-]+$",
+            "title": "Full Name",
+            "type": "string"
+          },
+          "github_repo_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Github Repo Id"
+          }
+        },
+        "required": [
+          "full_name"
+        ],
+        "title": "RepositoryCreate",
+        "type": "object"
+      },
+      "RepositoryProjectLink": {
+        "properties": {
+          "flagsmith_project_id": {
+            "description": "Existing Flagsmith project that holds this repository's flags",
+            "title": "Flagsmith Project Id",
+            "type": "integer"
+          },
+          "integration_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Flagsmith integration to use (defaults to the repo's, then the workspace's)",
+            "title": "Integration Id"
+          }
+        },
+        "required": [
+          "flagsmith_project_id"
+        ],
+        "title": "RepositoryProjectLink",
+        "type": "object"
+      },
+      "RepositoryProjectLinkResult": {
+        "properties": {
+          "flagsmith_project_name": {
+            "title": "Flagsmith Project Name",
+            "type": "string"
+          },
+          "repository": {
+            "$ref": "#/components/schemas/RepositoryResponse"
+          },
+          "sync": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SyncResult"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The Flagsmith sync that followed the link"
+          },
+          "sync_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sync Error"
+          }
+        },
+        "required": [
+          "repository",
+          "flagsmith_project_name",
+          "sync",
+          "sync_error"
+        ],
+        "title": "RepositoryProjectLinkResult",
+        "type": "object"
+      },
+      "RepositoryResponse": {
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "default_branch": {
+            "title": "Default Branch",
+            "type": "string"
+          },
+          "flagsmith_project_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Flagsmith Project Id"
+          },
+          "full_name": {
+            "title": "Full Name",
+            "type": "string"
+          },
+          "github_repo_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Github Repo Id"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "installation_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Installation Id"
+          },
+          "last_scan_sha": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Scan Sha"
+          },
+          "last_scanned_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Scanned At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "github_repo_id",
+          "name",
+          "full_name",
+          "default_branch",
+          "installation_id",
+          "last_scanned_at",
+          "last_scan_sha",
+          "flagsmith_project_id",
+          "created_at"
+        ],
+        "title": "RepositoryResponse",
+        "type": "object"
+      },
+      "SampleRatioCheck": {
+        "additionalProperties": false,
+        "properties": {
+          "checked": {
+            "title": "Checked",
+            "type": "boolean"
+          },
+          "chi_square": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chi Square"
+          },
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          },
+          "mismatch": {
+            "default": false,
+            "title": "Mismatch",
+            "type": "boolean"
+          },
+          "p_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P Value"
+          }
+        },
+        "required": [
+          "checked",
+          "chi_square",
+          "p_value",
+          "mismatch",
+          "detail"
+        ],
+        "title": "SampleRatioCheck",
+        "type": "object"
+      },
+      "ScanResponse": {
+        "properties": {
+          "commit_sha": {
+            "title": "Commit Sha",
+            "type": "string"
+          },
+          "files_scanned": {
+            "title": "Files Scanned",
+            "type": "integer"
+          },
+          "flags": {
+            "items": {
+              "$ref": "#/components/schemas/FlagScanCount"
+            },
+            "title": "Flags",
+            "type": "array"
+          },
+          "references": {
+            "title": "References",
+            "type": "integer"
+          },
+          "repository": {
+            "title": "Repository",
+            "type": "string"
+          }
+        },
+        "required": [
+          "repository",
+          "commit_sha",
+          "files_scanned",
+          "references",
+          "flags"
+        ],
+        "title": "ScanResponse",
+        "type": "object"
+      },
+      "SourceSpan": {
+        "additionalProperties": false,
+        "description": "A location in a repository file. Lines and columns are 1-based.",
+        "properties": {
+          "column": {
+            "minimum": 1.0,
+            "title": "Column",
+            "type": "integer"
+          },
+          "end_byte": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End Byte"
+          },
+          "end_column": {
+            "minimum": 1.0,
+            "title": "End Column",
+            "type": "integer"
+          },
+          "end_line": {
+            "minimum": 1.0,
+            "title": "End Line",
+            "type": "integer"
+          },
+          "file_path": {
+            "description": "POSIX path relative to the repository root.",
+            "title": "File Path",
+            "type": "string"
+          },
+          "line": {
+            "minimum": 1.0,
+            "title": "Line",
+            "type": "integer"
+          },
+          "repository": {
+            "title": "Repository",
+            "type": "string"
+          },
+          "start_byte": {
+            "anyOf": [
+              {
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Byte offset in the scanned file content (internal use).",
+            "title": "Start Byte"
+          }
+        },
+        "required": [
+          "repository",
+          "file_path",
+          "line",
+          "column",
+          "end_line",
+          "end_column",
+          "start_byte",
+          "end_byte"
+        ],
+        "title": "SourceSpan",
+        "type": "object"
+      },
+      "StaleSignal": {
+        "description": "What a piece of stale evidence (or missing evidence) is about. The stale detector\nwrites these and the verdict looks them up, so both name signals the same way.",
+        "enum": [
+          "flag_configuration",
+          "flag_age",
+          "long_lived_tag",
+          "production_state",
+          "production_targeting",
+          "environments_agree",
+          "config_stability",
+          "ownership",
+          "owner_confirmation",
+          "archived",
+          "code_scan",
+          "code_reference_count",
+          "dynamic_reference_review",
+          "consumer_coverage",
+          "evaluation_activity",
+          "lifecycle_state"
+        ],
+        "title": "StaleSignal",
+        "type": "string"
+      },
+      "StaleStatus": {
+        "description": "Declaration order is the severity order (`rank`): later members recommend more cleanup.\nBlockers cap a finding at the lowest-ranked status they allow.",
+        "enum": [
+          "not_stale",
+          "insufficient_evidence",
+          "potentially_stale",
+          "ready_for_cleanup",
+          "safe_to_retire"
+        ],
+        "title": "StaleStatus",
+        "type": "string"
+      },
+      "StatementType": {
+        "enum": [
+          "fact",
+          "hypothesis",
+          "recommendation"
+        ],
+        "title": "StatementType",
+        "type": "string"
+      },
+      "SyncResult": {
+        "properties": {
+          "conflicts": {
+            "description": "Flagsmith features whose name is taken by a different linked flag",
+            "items": {
+              "type": "string"
+            },
+            "title": "Conflicts",
+            "type": "array"
+          },
+          "created": {
+            "title": "Created",
+            "type": "integer"
+          },
+          "environment_states": {
+            "default": 0,
+            "description": "Per-environment flag states recorded (for the lifecycle engine)",
+            "title": "Environment States",
+            "type": "integer"
+          },
+          "linked": {
+            "title": "Linked",
+            "type": "integer"
+          },
+          "missing_in_flagsmith": {
+            "description": "Linked flags whose feature no longer exists in Flagsmith",
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing In Flagsmith",
+            "type": "array"
+          },
+          "projects": {
+            "default": [],
+            "description": "Flagsmith projects that were synced",
+            "items": {
+              "type": "string"
+            },
+            "title": "Projects",
+            "type": "array"
+          },
+          "unchanged": {
+            "title": "Unchanged",
+            "type": "integer"
+          },
+          "updated": {
+            "title": "Updated",
+            "type": "integer"
+          },
+          "warnings": {
+            "default": [],
+            "description": "Parts of the sync that were skipped, e.g. missing permissions",
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          }
+        },
+        "required": [
+          "projects",
+          "created",
+          "linked",
+          "updated",
+          "unchanged",
+          "conflicts",
+          "missing_in_flagsmith",
+          "environment_states",
+          "warnings"
+        ],
+        "title": "SyncResult",
+        "type": "object"
+      },
+      "Usefulness": {
+        "enum": [
+          "useful",
+          "not_useful",
+          "uncertain"
+        ],
+        "title": "Usefulness",
+        "type": "string"
+      },
+      "ValidationError": {
+        "properties": {
+          "ctx": {
+            "title": "Context",
+            "type": "object"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "title": "Location",
+            "type": "array"
+          },
+          "msg": {
+            "title": "Message",
+            "type": "string"
+          },
+          "type": {
+            "title": "Error Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError",
+        "type": "object"
+      },
+      "VariantResult": {
+        "additionalProperties": false,
+        "properties": {
+          "absolute_lift": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Treatment rate minus control rate.",
+            "title": "Absolute Lift"
+          },
+          "conversion_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Conversion Rate"
+          },
+          "conversions": {
+            "title": "Conversions",
+            "type": "integer"
+          },
+          "exposures": {
+            "title": "Exposures",
+            "type": "integer"
+          },
+          "is_control": {
+            "title": "Is Control",
+            "type": "boolean"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "lift_ci_high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lift Ci High"
+          },
+          "lift_ci_low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Confidence interval of the absolute lift (1 - alpha).",
+            "title": "Lift Ci Low"
+          },
+          "p_value": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Two-sided two-proportion z-test vs control.",
+            "title": "P Value"
+          },
+          "p_value_adjusted": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Holm-adjusted across treatments.",
+            "title": "P Value Adjusted"
+          },
+          "probability_to_beat_control": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Bayesian, Beta(1,1) priors.",
+            "title": "Probability To Beat Control"
+          },
+          "rate_ci_high": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rate Ci High"
+          },
+          "rate_ci_low": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Wilson interval for the rate at the design's confidence (1 - alpha).",
+            "title": "Rate Ci Low"
+          },
+          "relative_lift": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relative Lift"
+          },
+          "required_exposures": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Planned sample size per variant for the MDE.",
+            "title": "Required Exposures"
+          },
+          "significant": {
+            "default": false,
+            "title": "Significant",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "key",
+          "is_control",
+          "exposures",
+          "conversions",
+          "conversion_rate",
+          "rate_ci_low",
+          "rate_ci_high",
+          "absolute_lift",
+          "relative_lift",
+          "lift_ci_low",
+          "lift_ci_high",
+          "p_value",
+          "p_value_adjusted",
+          "significant",
+          "probability_to_beat_control",
+          "required_exposures"
+        ],
+        "title": "VariantResult",
+        "type": "object"
+      },
+      "VerdictReason": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Evidence Ids",
+            "type": "array"
+          },
+          "points_to": {
+            "description": "The label this reason supports, e.g. 'active' or 'not_useful'.",
+            "title": "Points To",
+            "type": "string"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "points_to",
+          "evidence_ids"
+        ],
+        "title": "VerdictReason",
+        "type": "object"
+      },
+      "WorkspaceList": {
+        "properties": {
+          "install_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Install Url"
+          },
+          "warnings": {
+            "default": [],
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          },
+          "workspaces": {
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceOut"
+            },
+            "title": "Workspaces",
+            "type": "array"
+          }
+        },
+        "required": [
+          "workspaces",
+          "install_url",
+          "warnings"
+        ],
+        "title": "WorkspaceList",
+        "type": "object"
+      },
+      "WorkspaceOut": {
+        "properties": {
+          "github_account_login": {
+            "title": "Github Account Login",
+            "type": "string"
+          },
+          "github_account_type": {
+            "title": "Github Account Type",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "github_account_login",
+          "github_account_type",
+          "role"
+        ],
+        "title": "WorkspaceOut",
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "description": "Supabase Auth access token",
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "Feature flag lifecycle management platform",
+    "title": "FlagPilot API",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/api/audit-logs": {
+      "get": {
+        "operationId": "list_audit_logs_api_audit_logs_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "resource_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Resource Type"
+            }
+          },
+          {
+            "in": "query",
+            "name": "action",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AuditAction"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Action"
+            }
+          },
+          {
+            "in": "query",
+            "name": "resource_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Resource Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AuditLogResponse"
+                  },
+                  "title": "Response List Audit Logs Api Audit Logs Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Audit Logs",
+        "tags": [
+          "Audit"
+        ]
+      }
+    },
+    "/api/experiments": {
+      "get": {
+        "operationId": "list_experiments_api_experiments_get",
+        "parameters": [
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ExperimentResponse"
+                  },
+                  "title": "Response List Experiments Api Experiments Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "All experiments, newest first",
+        "tags": [
+          "Experiments"
+        ]
+      }
+    },
+    "/api/experiments/{experiment_id}": {
+      "delete": {
+        "operationId": "delete_experiment_api_experiments__experiment_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "title": "Experiment Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Experiment",
+        "tags": [
+          "Experiments"
+        ]
+      },
+      "get": {
+        "operationId": "get_experiment_api_experiments__experiment_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "title": "Experiment Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "An experiment with live results",
+        "tags": [
+          "Experiments"
+        ]
+      },
+      "patch": {
+        "operationId": "update_experiment_api_experiments__experiment_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "title": "Experiment Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExperimentUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Experiment",
+        "tags": [
+          "Experiments"
+        ]
+      }
+    },
+    "/api/experiments/{experiment_id}/conclude": {
+      "post": {
+        "operationId": "conclude_experiment_api_experiments__experiment_id__conclude_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "title": "Experiment Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConcludeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Record the decision. Rolling the winner out in Flagsmith is up to you.",
+        "tags": [
+          "Experiments"
+        ]
+      }
+    },
+    "/api/experiments/{experiment_id}/events": {
+      "post": {
+        "operationId": "ingest_events_api_experiments__experiment_id__events_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "title": "Experiment Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "x-experiment-key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Experiment-Key"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExperimentEvents"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentEventsResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Report exposures and conversions (send from your server; up to 1000 per call)",
+        "tags": [
+          "Experiments"
+        ]
+      }
+    },
+    "/api/experiments/{experiment_id}/rotate-key": {
+      "post": {
+        "operationId": "rotate_key_api_experiments__experiment_id__rotate_key_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "title": "Experiment Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentWithKey"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Replace the event key (the old one stops working)",
+        "tags": [
+          "Experiments"
+        ]
+      }
+    },
+    "/api/experiments/{experiment_id}/start": {
+      "post": {
+        "operationId": "start_experiment_api_experiments__experiment_id__start_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "title": "Experiment Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Start (or resume) collecting events. Doesn't change Flagsmith.",
+        "tags": [
+          "Experiments"
+        ]
+      }
+    },
+    "/api/experiments/{experiment_id}/stop": {
+      "post": {
+        "operationId": "stop_experiment_api_experiments__experiment_id__stop_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "experiment_id",
+            "required": true,
+            "schema": {
+              "title": "Experiment Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Stop collecting events",
+        "tags": [
+          "Experiments"
+        ]
+      }
+    },
+    "/api/flag-verdicts": {
+      "get": {
+        "operationId": "flag_verdicts_api_flag_verdicts_get",
+        "parameters": [
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FlagVerdictSummary"
+                  },
+                  "title": "Response Flag Verdicts Api Flag Verdicts Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Latest active/useful verdict for every analyzed flag",
+        "tags": [
+          "Lifecycle analysis",
+          "Flags"
+        ]
+      }
+    },
+    "/api/flags": {
+      "get": {
+        "operationId": "list_flags_api_flags_get",
+        "parameters": [
+          {
+            "description": "Filter by lifecycle status",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/LifecycleStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Filter by lifecycle status",
+              "title": "Status"
+            }
+          },
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FlagResponse"
+                  },
+                  "title": "Response List Flags Api Flags Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Flags",
+        "tags": [
+          "Flags"
+        ]
+      },
+      "post": {
+        "description": "Create a flag. With `repository_id` or `integration_id` the feature is created in\nFlagsmith first (the source of truth) and stored only if that succeeds.",
+        "operationId": "create_flag_api_flags_post",
+        "parameters": [
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FlagCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlagResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Flag",
+        "tags": [
+          "Flags"
+        ]
+      }
+    },
+    "/api/flags/lifecycle/transitions": {
+      "get": {
+        "description": "Allowed lifecycle moves from each stage, so the frontend shows only valid options.",
+        "operationId": "lifecycle_transitions_api_flags_lifecycle_transitions_get",
+        "parameters": [
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "items": {
+                      "$ref": "#/components/schemas/LifecycleMove"
+                    },
+                    "type": "array"
+                  },
+                  "propertyNames": {
+                    "$ref": "#/components/schemas/LifecycleStatus"
+                  },
+                  "title": "Response Lifecycle Transitions Api Flags Lifecycle Transitions Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Lifecycle Transitions",
+        "tags": [
+          "Flags"
+        ]
+      }
+    },
+    "/api/flags/{flag_id}": {
+      "delete": {
+        "operationId": "delete_flag_api_flags__flag_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "flag_id",
+            "required": true,
+            "schema": {
+              "title": "Flag Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Flag",
+        "tags": [
+          "Flags"
+        ]
+      },
+      "get": {
+        "operationId": "get_flag_api_flags__flag_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "flag_id",
+            "required": true,
+            "schema": {
+              "title": "Flag Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlagResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Flag",
+        "tags": [
+          "Flags"
+        ]
+      },
+      "patch": {
+        "operationId": "update_flag_api_flags__flag_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "flag_id",
+            "required": true,
+            "schema": {
+              "title": "Flag Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FlagUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlagResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Flag",
+        "tags": [
+          "Flags"
+        ]
+      }
+    },
+    "/api/flags/{flag_id}/analyses": {
+      "get": {
+        "operationId": "analysis_history_api_flags__flag_id__analyses_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "flag_id",
+            "required": true,
+            "schema": {
+              "title": "Flag Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FlagAnalysisSummary"
+                  },
+                  "title": "Response Analysis History Api Flags  Flag Id  Analyses Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Analysis history of a flag",
+        "tags": [
+          "Lifecycle analysis"
+        ]
+      }
+    },
+    "/api/flags/{flag_id}/analysis": {
+      "get": {
+        "operationId": "latest_analysis_api_flags__flag_id__analysis_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "flag_id",
+            "required": true,
+            "schema": {
+              "title": "Flag Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/FlagAnalysisResponse"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Latest Analysis Api Flags  Flag Id  Analysis Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Latest lifecycle analysis of a flag (null if it has never been analyzed)",
+        "tags": [
+          "Lifecycle analysis"
+        ]
+      },
+      "post": {
+        "operationId": "run_analysis_api_flags__flag_id__analysis_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "flag_id",
+            "required": true,
+            "schema": {
+              "title": "Flag Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalyzeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlagAnalysisResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Run the lifecycle engine for a flag",
+        "tags": [
+          "Lifecycle analysis"
+        ]
+      }
+    },
+    "/api/flags/{flag_id}/environments": {
+      "get": {
+        "operationId": "flag_environments_api_flags__flag_id__environments_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "flag_id",
+            "required": true,
+            "schema": {
+              "title": "Flag Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FlagEnvironmentStateResponse"
+                  },
+                  "title": "Response Flag Environments Api Flags  Flag Id  Environments Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "The flag's state in every Flagsmith environment (as of the last sync)",
+        "tags": [
+          "Flags"
+        ]
+      }
+    },
+    "/api/flags/{flag_id}/experiments": {
+      "get": {
+        "operationId": "flag_experiments_api_flags__flag_id__experiments_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "flag_id",
+            "required": true,
+            "schema": {
+              "title": "Flag Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ExperimentResponse"
+                  },
+                  "title": "Response Flag Experiments Api Flags  Flag Id  Experiments Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Experiments on a flag",
+        "tags": [
+          "Experiments"
+        ]
+      },
+      "post": {
+        "operationId": "create_experiment_api_flags__flag_id__experiments_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "flag_id",
+            "required": true,
+            "schema": {
+              "title": "Flag Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExperimentCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExperimentWithKey"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create an A/B experiment on a flag (draft)",
+        "tags": [
+          "Experiments"
+        ]
+      }
+    },
+    "/api/flags/{flag_id}/lifecycle": {
+      "post": {
+        "operationId": "transition_lifecycle_api_flags__flag_id__lifecycle_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "flag_id",
+            "required": true,
+            "schema": {
+              "title": "Flag Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LifecycleTransition"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FlagResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Transition Lifecycle",
+        "tags": [
+          "Flags"
+        ]
+      }
+    },
+    "/api/flags/{flag_id}/references": {
+      "get": {
+        "description": "Where this flag appears in code, from the latest scan of each repository.",
+        "operationId": "flag_references_api_flags__flag_id__references_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "flag_id",
+            "required": true,
+            "schema": {
+              "title": "Flag Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FlagReferenceResponse"
+                  },
+                  "title": "Response Flag References Api Flags  Flag Id  References Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Flag References",
+        "tags": [
+          "Flags"
+        ]
+      }
+    },
+    "/api/github/install-url": {
+      "get": {
+        "description": "Where to send a user to install the FlagPilot GitHub App on their repos.",
+        "operationId": "install_url_api_github_install_url_get",
+        "parameters": [
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InstallUrl"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Install Url",
+        "tags": [
+          "GitHub"
+        ]
+      }
+    },
+    "/api/github/sync": {
+      "post": {
+        "description": "Import every repo the GitHub App is installed on, giving each its own Flagsmith project.",
+        "operationId": "sync_github_api_github_sync_post",
+        "parameters": [
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubSyncResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Sync Github",
+        "tags": [
+          "GitHub"
+        ]
+      }
+    },
+    "/api/health": {
+      "get": {
+        "description": "Public liveness check, including database reachability.",
+        "operationId": "health_api_health_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Health",
+        "tags": [
+          "Health"
+        ]
+      }
+    },
+    "/api/integrations": {
+      "get": {
+        "operationId": "list_integrations_api_integrations_get",
+        "parameters": [
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/IntegrationResponse"
+                  },
+                  "title": "Response List Integrations Api Integrations Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Integrations",
+        "tags": [
+          "Integrations"
+        ]
+      },
+      "post": {
+        "operationId": "create_integration_api_integrations_post",
+        "parameters": [
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IntegrationCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Integration",
+        "tags": [
+          "Integrations"
+        ]
+      }
+    },
+    "/api/integrations/{integration_id}": {
+      "delete": {
+        "operationId": "delete_integration_api_integrations__integration_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "integration_id",
+            "required": true,
+            "schema": {
+              "title": "Integration Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Integration",
+        "tags": [
+          "Integrations"
+        ]
+      },
+      "get": {
+        "operationId": "get_integration_api_integrations__integration_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "integration_id",
+            "required": true,
+            "schema": {
+              "title": "Integration Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Integration",
+        "tags": [
+          "Integrations"
+        ]
+      },
+      "patch": {
+        "operationId": "update_integration_api_integrations__integration_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "integration_id",
+            "required": true,
+            "schema": {
+              "title": "Integration Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IntegrationUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Update Integration",
+        "tags": [
+          "Integrations"
+        ]
+      }
+    },
+    "/api/integrations/{integration_id}/flagsmith/projects": {
+      "get": {
+        "operationId": "flagsmith_projects_api_integrations__integration_id__flagsmith_projects_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "integration_id",
+            "required": true,
+            "schema": {
+              "title": "Integration Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FlagsmithProject"
+                  },
+                  "title": "Response Flagsmith Projects Api Integrations  Integration Id  Flagsmith Projects Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Flagsmith Projects",
+        "tags": [
+          "Integrations"
+        ]
+      }
+    },
+    "/api/integrations/{integration_id}/flagsmith/projects/{project_id}/environments": {
+      "get": {
+        "operationId": "flagsmith_environments_api_integrations__integration_id__flagsmith_projects__project_id__environments_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "integration_id",
+            "required": true,
+            "schema": {
+              "title": "Integration Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/FlagsmithEnvironment"
+                  },
+                  "title": "Response Flagsmith Environments Api Integrations  Integration Id  Flagsmith Projects  Project Id  Environments Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Flagsmith Environments",
+        "tags": [
+          "Integrations"
+        ]
+      }
+    },
+    "/api/integrations/{integration_id}/sync": {
+      "post": {
+        "description": "Import/update flags from the configured Flagsmith project (and environment state).",
+        "operationId": "sync_integration_api_integrations__integration_id__sync_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "integration_id",
+            "required": true,
+            "schema": {
+              "title": "Integration Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SyncResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Sync Integration",
+        "tags": [
+          "Integrations"
+        ]
+      }
+    },
+    "/api/integrations/{integration_id}/test": {
+      "post": {
+        "description": "Check the stored API key against Flagsmith and update the integration status.\nA rejected key is a result (`ok: false`), not an error.",
+        "operationId": "test_connection_api_integrations__integration_id__test_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "integration_id",
+            "required": true,
+            "schema": {
+              "title": "Integration Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectionTestResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Test Connection",
+        "tags": [
+          "Integrations"
+        ]
+      }
+    },
+    "/api/me": {
+      "get": {
+        "description": "The signed-in user, as seen by the API.",
+        "operationId": "me_api_me_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Me",
+        "tags": [
+          "Auth"
+        ]
+      }
+    },
+    "/api/repositories": {
+      "get": {
+        "operationId": "list_repositories_api_repositories_get",
+        "parameters": [
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RepositoryResponse"
+                  },
+                  "title": "Response List Repositories Api Repositories Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Repositories",
+        "tags": [
+          "Repositories"
+        ]
+      },
+      "post": {
+        "operationId": "create_repository_api_repositories_post",
+        "parameters": [
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RepositoryCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepositoryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create Repository",
+        "tags": [
+          "Repositories"
+        ]
+      }
+    },
+    "/api/repositories/{repo_id}": {
+      "delete": {
+        "operationId": "delete_repository_api_repositories__repo_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo_id",
+            "required": true,
+            "schema": {
+              "title": "Repo Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Delete Repository",
+        "tags": [
+          "Repositories"
+        ]
+      },
+      "get": {
+        "operationId": "get_repository_api_repositories__repo_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo_id",
+            "required": true,
+            "schema": {
+              "title": "Repo Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepositoryResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Repository",
+        "tags": [
+          "Repositories"
+        ]
+      }
+    },
+    "/api/repositories/{repo_id}/flagsmith-project": {
+      "put": {
+        "description": "Link the repository to an existing Flagsmith project (the one holding its flags), then\nsync that project so its flags are matched by scans and analyses.",
+        "operationId": "link_flagsmith_project_api_repositories__repo_id__flagsmith_project_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo_id",
+            "required": true,
+            "schema": {
+              "title": "Repo Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RepositoryProjectLink"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RepositoryProjectLinkResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Link Flagsmith Project",
+        "tags": [
+          "Repositories"
+        ]
+      }
+    },
+    "/api/repositories/{repo_id}/scan": {
+      "post": {
+        "description": "Download the default branch and record every place each flag's name appears.",
+        "operationId": "scan_repository_api_repositories__repo_id__scan_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repo_id",
+            "required": true,
+            "schema": {
+              "title": "Repo Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScanResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Scan Repository",
+        "tags": [
+          "GitHub"
+        ]
+      }
+    },
+    "/api/repositories/{repository_id}/experiment-proposals": {
+      "post": {
+        "operationId": "propose_experiments_api_repositories__repository_id__experiment_proposals_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repository_id",
+            "required": true,
+            "schema": {
+              "title": "Repository Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ProposeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProposalsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Ask the LLM which A/B experiments to run in a repository (creates nothing)",
+        "tags": [
+          "Experiments"
+        ]
+      }
+    },
+    "/api/repositories/{repository_id}/experiments/launch": {
+      "post": {
+        "operationId": "launch_experiments_api_repositories__repository_id__experiments_launch_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "repository_id",
+            "required": true,
+            "schema": {
+              "title": "Repository Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Workspace to act in (optional if you have only one)",
+            "in": "header",
+            "name": "x-workspace-id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Workspace to act in (optional if you have only one)",
+              "title": "X-Workspace-Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LaunchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LaunchResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Create each proposal's multivariate flag in Flagsmith and its experiment",
+        "tags": [
+          "Experiments"
+        ]
+      }
+    },
+    "/api/workspaces": {
+      "get": {
+        "description": "Your workspaces, re-checked against GitHub: one per account/org with the app installed\nthat you own or belong to. Empty list -> send the user to `install_url`.",
+        "operationId": "list_workspaces_api_workspaces_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceList"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Workspaces",
+        "tags": [
+          "Workspaces"
+        ]
+      }
+    }
+  }
+}

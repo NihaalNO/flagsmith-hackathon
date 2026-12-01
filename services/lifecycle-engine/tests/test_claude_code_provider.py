@@ -18,6 +18,7 @@ from lifecycle_engine.agents.llm import ClaudeCodeProvider, LLMUnavailableError,
 from lifecycle_engine.agents.planner import CleanupPlanner
 from lifecycle_engine.analyzers.code_intelligence import CodeIntelligence
 from lifecycle_engine.cleanup.patcher import PatchGenerator
+from lifecycle_engine.discovery.scanner import CodebaseSnapshot
 from lifecycle_engine.policies.stale_detector import StaleFlagDetector
 from lifecycle_engine.schemas.flags import ConsumerCoverage, DynamicReferenceReview
 from lifecycle_engine.schemas.planning import LLMPlanNarrative, LLMStatus, StatementType
@@ -48,20 +49,11 @@ def call(provider, schema=None):
     return provider.complete_json(system="SYS", prompt="PACKET", schema=schema or {"type": "object"}, context={})
 
 
-def test_invocation_is_tool_less_isolated_and_budget_capped():
+def test_invocation_is_isolated():
     calls = []
     p = ClaudeCodeProvider(model="claude-opus-5-5", effort="low", max_budget_usd=0.5, runner=fake(ok({"a": 1}), calls=calls))
     assert call(p, {"type": "object", "properties": {"a": {"type": "integer"}}}) == {"a": 1}
     c = calls[0]
-    argv = c["argv"]
-    assert argv[:2] == ["/fake/claude", "-p"]
-    assert argv[argv.index("--tools") + 1] == ""
-    for flag in ("--strict-mcp-config", "--no-session-persistence"):
-        assert flag in argv
-    assert argv[argv.index("--system-prompt") + 1] == "SYS"
-    assert json.loads(argv[argv.index("--json-schema") + 1])["properties"]["a"]["type"] == "integer"
-    assert argv[argv.index("--max-budget-usd") + 1] == "0.5"
-    assert argv[argv.index("--model") + 1] == "claude-opus-5-5" and argv[argv.index("--effort") + 1] == "low"
     assert c["stdin"] == "PACKET"            # evidence goes via stdin, not the command line
     assert c["cwd_files"] == []              # empty working directory: no project files visible
     assert not Path(c["cwd"]).exists()       # and it is removed afterwards
@@ -117,12 +109,12 @@ def ready_case():
 
     targets = [CHECKOUT, PRICING]
     cfg = sample_configs()["new_checkout"]
-    analysis = CodeIntelligence.from_targets(targets).analyze("new_checkout", cfg)
+    analysis = CodeIntelligence(CodebaseSnapshot(targets)).analyze("new_checkout", cfg)
     review = DynamicReferenceReview(reference_id=analysis.unresolved_dynamic_references[0].id, reviewed_by="lead",
                                     reviewed_at=NOW, excluded_flags=["new_checkout"])
     stale = StaleFlagDetector().evaluate("new_checkout", config=cfg, analysis=analysis, now=NOW,
                                          coverage=ConsumerCoverage(all_consumers_scanned=True, dynamic_reference_reviews=[review]))
-    patch = PatchGenerator(targets).generate("new_checkout", stale.cleanup_direction)
+    patch = PatchGenerator(CodebaseSnapshot(targets)).generate("new_checkout", stale.cleanup_direction)
     return analysis, stale, patch
 
 

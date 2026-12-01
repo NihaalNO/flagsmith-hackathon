@@ -25,7 +25,7 @@ from lifecycle_engine.schemas.api import (  # noqa: E402
     GeneratePatchRequest, TransitionRequest, VerifyCleanupRequest,
 )
 from lifecycle_engine.schemas.discovery import RepositoryTarget  # noqa: E402
-from lifecycle_engine.schemas.flags import ConsumerCoverage, DynamicReferenceReview, FlagConfiguration  # noqa: E402
+from lifecycle_engine.schemas.flags import ConsumerCoverage, DynamicReferenceReview, load_flag_configurations  # noqa: E402
 from lifecycle_engine.schemas.lifecycle import FlagLifecycle, LifecycleState  # noqa: E402
 
 AS_OF = datetime(2026, 11, 27, 12, 0, tzinfo=timezone.utc)
@@ -34,8 +34,7 @@ REPOS = [
     RepositoryTarget(repository="acme/checkout-web", root_path=str(ENGINE / "sample_repos" / "checkout-web")),
     RepositoryTarget(repository="acme/pricing-service", root_path=str(ENGINE / "sample_repos" / "pricing-service")),
 ]
-CONFIGS = {c["flag_name"]: FlagConfiguration.model_validate(c)
-           for c in json.loads((ENGINE / "sample_data" / "flags.json").read_text(encoding="utf-8"))["flags"]}
+CONFIGS = load_flag_configurations(ENGINE / "sample_data" / "flags.json")
 
 
 def scrub(text: str) -> str:
@@ -67,9 +66,9 @@ def main() -> None:
     try:
         svc.transition(TransitionRequest(lifecycle=rolling, to_state=LifecycleState.FULLY_RELEASED, actor="ui-user",
                                          reason="100% in production"))
-    except Exception as exc:  # documented error example
-        status, body = to_error(exc)
-        write("error_transition_requirements.json", {"http_status": status, **body.model_dump(mode="json")})
+    except Exception as exc:  # documented error example (the response body; served with HTTP 422)
+        _, body = to_error(exc)
+        write("error_transition_requirements.json", body)
 
     write("stale_findings.json", svc.detect_stale(DetectStaleRequest(
         repositories=REPOS, configurations=list(CONFIGS.values()), as_of=AS_OF)))

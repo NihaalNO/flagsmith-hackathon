@@ -4,6 +4,7 @@ import pytest
 
 from lifecycle_engine.cleanup.patcher import PatchGenerator, sha256
 from lifecycle_engine.discovery.languages import language_for_path, parse
+from lifecycle_engine.discovery.scanner import CodebaseSnapshot
 from lifecycle_engine.schemas.discovery import RepositoryTarget
 from lifecycle_engine.schemas.patch import PatchStatus
 from lifecycle_engine.schemas.stale import CleanupDirection as D
@@ -14,7 +15,7 @@ def patch_of(make_repo):
     def _p(files: dict[str, str], flag="x", direction=D.KEEP_ENABLED_PATH, **kw):
         root = make_repo(files)
         before = {p: (root / p).read_bytes() for p in files}
-        patch = PatchGenerator([RepositoryTarget(repository="t/r", root_path=str(root))]).generate(flag, direction, **kw)
+        patch = PatchGenerator(CodebaseSnapshot([RepositoryTarget(repository="t/r", root_path=str(root))])).generate(flag, direction, **kw)
         for p, content in before.items():  # never writes to the repository
             assert (root / p).read_bytes() == content
         return patch
@@ -67,6 +68,8 @@ def test_keep_disabled(patch_of):
     ('f.hasFeature("x") || y', D.KEEP_DISABLED_PATH, "const v = y;"),
     ('f.hasFeature("x") === false ? a : b', D.KEEP_ENABLED_PATH, "const v = b;"),
     ('(f.hasFeature("x") && a) ? 1 : 2', D.KEEP_ENABLED_PATH, "const v = (a) ? 1 : 2;"),
+    ('(f.hasFeature("x") satisfies boolean) ? a : b', D.KEEP_ENABLED_PATH, "const v = a;"),
+    ('!(f.hasFeature("x") satisfies boolean) ? a : b', D.KEEP_ENABLED_PATH, "const v = b;"),
 ])
 def test_boolean_simplification(patch_of, expr, direction, expected):
     out = _content(patch_of({"a.ts": f'import f from "flagsmith";\nconst v = {expr};\n'}, direction=direction), "a.ts")
@@ -134,8 +137,8 @@ def test_unsupported_and_potential_refs_become_manual_steps(patch_of):
         "b.js": 'export function h() { if (window.flagsmith.hasFeature("x")) { b(); } }\n',
     })
     assert p.status == PatchStatus.PARTIAL
-    reasons = " | ".join(m.reason for m in p.manual_steps)
-    assert "value is read" in reasons and "potential reference" in reasons
+    manual = {(m.file_path, m.line) for m in p.manual_steps}
+    assert manual == {("a.ts", 3), ("b.js", 1)}  # the getValue read and the unconfirmed reference
     assert "a();" in _content(p, "a.ts")
 
 
@@ -145,7 +148,7 @@ def test_undetermined_direction_generates_nothing(patch_of):
 
 
 def test_sample_new_checkout_patch(sample_targets):
-    p = PatchGenerator(sample_targets).generate("new_checkout", D.KEEP_ENABLED_PATH)
+    p = PatchGenerator(CodebaseSnapshot(sample_targets)).generate("new_checkout", D.KEEP_ENABLED_PATH)
     assert p.status == PatchStatus.COMPLETE
     assert sorted(p.files_changed) == ["acme/checkout-web:src/checkout/CheckoutPage.tsx", "acme/checkout-web:src/lib/cart.ts",
                                        "acme/pricing-service:src/handlers.ts"]
@@ -153,4 +156,4 @@ def test_sample_new_checkout_patch(sample_targets):
         assert _parses(f.patched_content, f.file_path)
         assert f.patched_sha256 == sha256(f.patched_content.encode())
     assert any("LegacyCheckout.tsx" in x and "whole file" in x for x in p.follow_ups)
-    assert p.id == PatchGenerator(sample_targets).generate("new_checkout", D.KEEP_ENABLED_PATH).id
+    assert p.id == PatchGenerator(CodebaseSnapshot(sample_targets)).generate("new_checkout", D.KEEP_ENABLED_PATH).id

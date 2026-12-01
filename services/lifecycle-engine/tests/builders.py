@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from datetime import datetime, timedelta, timezone
 
 from lifecycle_engine.schemas.flags import (
@@ -11,6 +10,7 @@ from lifecycle_engine.schemas.flags import (
     FlagConfiguration,
     FlagPurpose,
     OwnerConfirmation,
+    load_flag_configurations,
 )
 from lifecycle_engine.schemas.lifecycle import Approval, ApprovalRole, EvidenceKind, TransitionEvidence
 
@@ -24,8 +24,7 @@ def days_ago(n: int) -> datetime:
 
 
 def sample_configs() -> dict[str, FlagConfiguration]:
-    data = json.loads((SAMPLE_DATA / "flags.json").read_text(encoding="utf-8"))
-    return {c["flag_name"]: FlagConfiguration.model_validate(c) for c in data["flags"]}
+    return load_flag_configurations(SAMPLE_DATA / "flags.json")
 
 
 def released_config(name: str = "f", *, owner_says_done: bool = True, evaluations: int | None = 100,

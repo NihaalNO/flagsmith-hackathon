@@ -1,7 +1,7 @@
 {
   "id": "analysis_48866060f727574e",
   "flag_name": "new_checkout",
-  "generated_at": "2026-11-27T13:54:02.931412Z",
+  "generated_at": "2026-12-01T01:30:56.472626Z",
   "repositories": [
     "acme/checkout-web",
     "acme/pricing-service"
@@ -36,7 +36,6 @@
       "context": {
         "snippet": "const flags = useFlags([\"new_checkout\"]);",
         "enclosing_function": "CheckoutPage",
-        "in_conditional": false,
         "is_test_file": false
       }
     },
@@ -69,7 +68,6 @@
       "context": {
         "snippet": "{flags.new_checkout.enabled ? <NewCheckout /> : <LegacyCheckout />}",
         "enclosing_function": "CheckoutPage",
-        "in_conditional": true,
         "is_test_file": false
       }
     },
@@ -103,7 +101,6 @@
       "context": {
         "snippet": "if (flagsmith.hasFeature(FLAGS.NEW_CHECKOUT)) {",
         "enclosing_function": "cartTotal",
-        "in_conditional": true,
         "is_test_file": false
       }
     },
@@ -136,7 +133,6 @@
       "context": {
         "snippet": "if (flags.isFeatureEnabled(\"new_checkout\")) {",
         "enclosing_function": "quoteHandler",
-        "in_conditional": true,
         "is_test_file": false
       }
     }
@@ -556,7 +552,6 @@
       "context": {
         "snippet": "return client.getValue(name);",
         "enclosing_function": "readFlag",
-        "in_conditional": false,
         "is_test_file": false
       }
     }

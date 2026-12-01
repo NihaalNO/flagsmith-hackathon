@@ -15,12 +15,11 @@ resolved; values flowing through function returns are not followed.
 from __future__ import annotations
 
 import posixpath
-import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
-from tree_sitter import Node, Tree
+from tree_sitter import Node
 
-from ..schemas.common import SourceSpan, stable_id
+from ..schemas.common import stable_id
 from ..schemas.discovery import (
     FlagApi,
     FlagReference,
@@ -31,67 +30,20 @@ from ..schemas.discovery import (
     UsageType,
 )
 from . import ast_utils as A
-from .languages import LanguageSupport
+from .languages import JAVASCRIPT, RESOLVE_EXTENSIONS
+from .model import Binding, ConstValue, ImportRecord, ModuleInfo, is_test_file, span_for
 from .sdk_patterns import (
     AMBIGUOUS_METHODS,
     EXPORTS,
     FLAG_PROPERTY_USAGE,
     KIND_SDK,
+    MODULE_SDK,
     RECEIVER_APIS,
     SERVER_FLAGS_FACTORIES,
     TYPE_TO_INSTANCE,
-    ApiSpec,
     BindingKind,
-    module_sdk,
+    flag_property_access,
 )
-
-TEST_FILE_RE = re.compile(r"(^|/)(__tests__|tests?)/|\.(test|spec)\.[cm]?[jt]sx?$")
-RESOLVE_EXTENSIONS = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts")
-
-ConstValue = str | dict[str, str]
-
-
-def is_test_file(path: str) -> bool:
-    return bool(TEST_FILE_RE.search(path))
-
-
-@dataclass
-class Binding:
-    kind: BindingKind
-    sdk: FlagsmithSdk
-    evidence: str
-    flag_name: str | None = None  # for REACT_FLAG bindings
-
-
-@dataclass
-class ImportRecord:
-    local: str
-    specifier: str
-    imported: str  # "default", "*", or exported name
-    line: int
-
-
-@dataclass
-class ModuleInfo:
-    repository: str
-    path: str  # posix, relative to repo root
-    lang: LanguageSupport
-    src: bytes
-    tree: Tree
-    imports: list[ImportRecord] = field(default_factory=list)
-    constants: dict[str, ConstValue] = field(default_factory=dict)
-    exports: dict[str, str] = field(default_factory=dict)  # exported name -> local name
-    reexports: dict[str, tuple[str, str]] = field(default_factory=dict)  # exported -> (specifier, imported)
-    bindings: dict[str, Binding] = field(default_factory=dict)
-    field_bindings: dict[str, Binding] = field(default_factory=dict)  # this.<name>
-
-    @property
-    def root(self) -> Node:
-        return self.tree.root_node
-
-    @property
-    def has_flagsmith_import(self) -> bool:
-        return any(module_sdk(i.specifier) for i in self.imports) or bool(self.bindings)
 
 
 class RepoIndex:
@@ -110,7 +62,7 @@ class RepoIndex:
         base = posixpath.normpath(posixpath.join(posixpath.dirname(from_path), specifier))
         stem, ext = posixpath.splitext(base)
         candidates = [base]
-        if ext in (".js", ".jsx", ".mjs", ".cjs"):  # TS projects import './x.js' for './x.ts'
+        if ext in JAVASCRIPT.extensions:  # TS projects import './x.js' for './x.ts'
             candidates += [stem + e for e in RESOLVE_EXTENSIONS]
         candidates += [base + e for e in RESOLVE_EXTENSIONS]
         candidates += [posixpath.join(base, "index" + e) for e in RESOLVE_EXTENSIONS]
@@ -130,7 +82,7 @@ class RepoIndex:
             target = self.resolve(module.path, spec)
             if target is not None:
                 return self.exported_binding(target, imported, depth + 1)
-            sdk = module_sdk(spec)
+            sdk = MODULE_SDK.get(spec)
             if sdk and (sdk, imported) in EXPORTS:
                 return Binding(EXPORTS[(sdk, imported)], sdk, f"re-exported from '{spec}'")
         return None
@@ -316,11 +268,8 @@ def _collect_require(m: ModuleInfo, d: Node) -> None:
 INSTANCE_KINDS = {BindingKind.CLIENT, BindingKind.SERVER_CLIENT, BindingKind.SERVER_FLAGS, BindingKind.REACT_FLAGS}
 
 
-def _set(m: ModuleInfo, table: dict[str, Binding], name: str, b: Binding) -> bool:
-    cur = table.get(name)
-    if cur is not None and cur.kind == b.kind and cur.flag_name == b.flag_name:
-        return False
-    if cur is not None:
+def _set(table: dict[str, Binding], name: str, b: Binding) -> bool:
+    if name in table:
         return False  # first resolution wins; avoids oscillation on name reuse
     table[name] = b
     return True
@@ -382,16 +331,16 @@ def _resolve_module_bindings(m: ModuleInfo, index: RepoIndex) -> bool:
     src = m.src
     changed = False
     for imp in m.imports:
-        sdk = module_sdk(imp.specifier)
+        sdk = MODULE_SDK.get(imp.specifier)
         if sdk is not None and (sdk, imp.imported) in EXPORTS:
             how = {"default": "default import", "*": "namespace import"}.get(imp.imported, f"named import '{imp.imported}'")
-            changed |= _set(m, m.bindings, imp.local, Binding(EXPORTS[(sdk, imp.imported)], sdk, f"`{imp.local}` is a {how} from '{imp.specifier}' (line {imp.line})"))
+            changed |= _set(m.bindings, imp.local, Binding(EXPORTS[(sdk, imp.imported)], sdk, f"`{imp.local}` is a {how} from '{imp.specifier}' (line {imp.line})"))
         elif imp.specifier.startswith("."):
             target = index.resolve(m.path, imp.specifier)
             if target is not None:
                 b = index.exported_binding(target, imp.imported)
                 if b is not None:
-                    changed |= _set(m, m.bindings, imp.local, Binding(b.kind, b.sdk, f"`{imp.local}` imported from {target.path} where {b.evidence}", b.flag_name))
+                    changed |= _set(m.bindings, imp.local, Binding(b.kind, b.sdk, f"`{imp.local}` imported from {target.path} where {b.evidence}", b.flag_name))
     for node in A.walk(m.root):
         if node.type == "variable_declarator":
             name_node = node.child_by_field_name("name")
@@ -401,39 +350,39 @@ def _resolve_module_bindings(m: ModuleInfo, index: RepoIndex) -> bool:
                 continue
             if name_node.type == "identifier":
                 if b.kind in INSTANCE_KINDS or b.kind in (BindingKind.CLIENT_FACTORY, BindingKind.USE_FLAGS_HOOK, BindingKind.USE_FLAGSMITH_HOOK, BindingKind.SERVER_CLASS):
-                    changed |= _set(m, m.bindings, A.text(name_node, src), b)
+                    changed |= _set(m.bindings, A.text(name_node, src), b)
             elif name_node.type == "object_pattern" and b.kind == BindingKind.REACT_FLAGS:
                 for p in name_node.named_children:
                     if p.type == "shorthand_property_identifier_pattern":
                         n = A.text(p, src)
-                        changed |= _set(m, m.bindings, n, Binding(BindingKind.REACT_FLAG, FlagsmithSdk.REACT, f"`{n}` destructured from {b.evidence}", flag_name=n))
+                        changed |= _set(m.bindings, n, Binding(BindingKind.REACT_FLAG, FlagsmithSdk.REACT, f"`{n}` destructured from {b.evidence}", flag_name=n))
                     elif p.type == "pair_pattern":
                         key = p.child_by_field_name("key")
                         key_name = A.string_value(key, src) if key is not None and key.type == "string" else A.text(key, src)
                         val = p.child_by_field_name("value")
                         if val is not None and val.type == "identifier":
                             n = A.text(val, src)
-                            changed |= _set(m, m.bindings, n, Binding(BindingKind.REACT_FLAG, FlagsmithSdk.REACT, f"`{n}` destructured as '{key_name}' from {b.evidence}", flag_name=key_name))
+                            changed |= _set(m.bindings, n, Binding(BindingKind.REACT_FLAG, FlagsmithSdk.REACT, f"`{n}` destructured as '{key_name}' from {b.evidence}", flag_name=key_name))
         elif node.type in ("required_parameter", "optional_parameter"):
             b = _type_binding(node.child_by_field_name("type"), m)
             pattern = node.child_by_field_name("pattern")
             if b is not None and pattern is not None and pattern.type == "identifier":
                 name = A.text(pattern, src)
-                changed |= _set(m, m.bindings, name, b)
+                changed |= _set(m.bindings, name, b)
                 # TS parameter properties: constructor(private flagsmith: IFlagsmith)
                 if any(c.type == "accessibility_modifier" or A.text(c, src) == "readonly" for c in node.children):
-                    changed |= _set(m, m.field_bindings, name, b)
+                    changed |= _set(m.field_bindings, name, b)
         elif node.type == "public_field_definition":
             name = A.text(node.child_by_field_name("name"), src)
             b = _type_binding(node.child_by_field_name("type"), m) or expr_kind(node.child_by_field_name("value"), m)
             if b is not None and name:
-                changed |= _set(m, m.field_bindings, name, b)
+                changed |= _set(m.field_bindings, name, b)
         elif node.type == "assignment_expression":
             left = node.child_by_field_name("left")
             if left is not None and left.type == "member_expression" and A.text(left.child_by_field_name("object"), src) == "this":
                 b = expr_kind(node.child_by_field_name("right"), m)
                 if b is not None:
-                    changed |= _set(m, m.field_bindings, A.text(left.child_by_field_name("property"), src), b)
+                    changed |= _set(m.field_bindings, A.text(left.child_by_field_name("property"), src), b)
     return changed
 
 
@@ -492,24 +441,8 @@ def _imported_constant(m: ModuleInfo, index: RepoIndex, local: str) -> tuple[Con
     return None
 
 
-CONDITIONAL_PARENTS = {"if_statement", "ternary_expression", "switch_statement", "while_statement", "conditional_type"}
-
-
-def _in_conditional(node: Node) -> bool:
-    child = node
-    for a in A.ancestors(node):
-        if a.type == "if_statement" and a.child_by_field_name("condition") == child:
-            return True
-        if a.type == "ternary_expression" and a.child_by_field_name("condition") == child:
-            return True
-        if a.type == "binary_expression":
-            op = a.child_by_field_name("operator")
-            if op is not None and op.type in ("&&", "||", "??"):
-                return True
-        if a.type in ("expression_statement", "statement_block", "lexical_declaration", "return_statement") or a.type in A.FUNCTION_NODES:
-            return False
-        child = a
-    return False
+# An unconfirmed (potential) reference never scores as high as a confirmed one.
+POTENTIAL_CONFIDENCE_CAP = 0.65
 
 
 class _Emitter:
@@ -538,18 +471,8 @@ class _Emitter:
             return
         self._seen.add(key)
         m, src = self.m, self.m.src
-        sr, sc = node.start_point
-        er, ec = node.end_point
-        span = SourceSpan(
-            repository=m.repository,
-            file_path=m.path,
-            line=sr + 1,
-            column=A.char_column(src, sr, sc),
-            end_line=er + 1,
-            end_column=A.char_column(src, er, ec),
-            start_byte=node.start_byte,
-            end_byte=node.end_byte,
-        )
+        span = span_for(node, m)
+        sr, er = node.start_point[0], node.end_point[0]
         is_dynamic = name.name is None
         if usage == UsageType.TRAIT_READ:
             classification = ReferenceClassification.CONFIRMED if confirmed else ReferenceClassification.POTENTIAL
@@ -581,7 +504,6 @@ class _Emitter:
             context=ReferenceContext(
                 snippet=snippet,
                 enclosing_function=A.enclosing_function_name(node, src),
-                in_conditional=_in_conditional(node),
                 is_test_file=is_test_file(m.path),
             ),
         )
@@ -601,7 +523,7 @@ def extract_references(m: ModuleInfo, index: RepoIndex) -> tuple[list[FlagRefere
     return em.refs, em.traits
 
 
-def _first_arg(call: Node, idx: int = 0) -> Node | None:
+def _arg(call: Node, idx: int = 0) -> Node | None:
     args = call.child_by_field_name("arguments")
     if args is None:
         return None
@@ -622,7 +544,7 @@ def _handle_call(node: Node, m: ModuleInfo, index: RepoIndex, em: _Emitter) -> N
             spec = RECEIVER_APIS[recv.kind].get(method)
             if spec is None:
                 return
-            arg = _first_arg(node, spec.name_arg_index)
+            arg = _arg(node)
             name = resolve_flag_name(arg, m, index)
             conf = 0.95 if name.resolution == NameResolution.LITERAL else 0.9
             em.emit(node, api=spec.api, usage=spec.usage, sdk=KIND_SDK.get(recv.kind, recv.sdk), name=name,
@@ -644,10 +566,10 @@ def _handle_call(node: Node, m: ModuleInfo, index: RepoIndex, em: _Emitter) -> N
                 conf = max(conf, 0.4) + 0.05
             if not hints:
                 return  # a method named like a Flagsmith API with no Flagsmith context: not reported
-            arg = _first_arg(node, spec.name_arg_index)
+            arg = _arg(node)
             name = resolve_flag_name(arg, m, index)
             em.emit(node, api=spec.api, usage=spec.usage, sdk=FlagsmithSdk.UNKNOWN, name=name, confirmed=False,
-                    confidence=min(conf, 0.65),
+                    confidence=min(conf, POTENTIAL_CONFIDENCE_CAP),
                     evidence=[f"`.{method}()` matches a Flagsmith API but receiver `{recv_text}` could not be traced to a Flagsmith SDK binding", *hints],
                     arg_node=arg)
         return
@@ -656,7 +578,7 @@ def _handle_call(node: Node, m: ModuleInfo, index: RepoIndex, em: _Emitter) -> N
         if b is None or b.kind != BindingKind.USE_FLAGS_HOOK:
             return
         for arg_idx, usage in ((0, UsageType.HOOK_SUBSCRIPTION), (1, UsageType.TRAIT_READ)):
-            arr = A.unwrap(_first_arg(node, arg_idx))
+            arr = A.unwrap(_arg(node, arg_idx))
             if arr is None:
                 continue
             elements = arr.named_children if arr.type == "array" else [arr]
@@ -687,11 +609,7 @@ def _handle_flag_object_access(node: Node, m: ModuleInfo, index: RepoIndex, em: 
         else:
             arg = node.child_by_field_name("index")
             name = resolve_flag_name(arg, m, index)
-        target, usage = node, UsageType.FLAG_OBJECT_RETRIEVAL
-        if parent is not None and parent.type == "member_expression" and parent.child_by_field_name("object") == node:
-            prop = A.text(parent.child_by_field_name("property"), src)
-            if prop in FLAG_PROPERTY_USAGE:
-                target, usage = parent, FLAG_PROPERTY_USAGE[prop]
+        target, usage = flag_property_access(node, src) or (node, UsageType.FLAG_OBJECT_RETRIEVAL)
         em.emit(target, api=FlagApi.FLAGS_OBJECT_ACCESS, usage=usage, sdk=FlagsmithSdk.REACT, name=name,
                 confirmed=True, confidence=0.9 if name.name else 0.85, evidence=[f"object: {b.evidence}"], arg_node=arg)
     elif b.kind == BindingKind.REACT_FLAG and node.type == "member_expression":

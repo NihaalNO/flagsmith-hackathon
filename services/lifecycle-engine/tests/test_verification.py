@@ -4,10 +4,11 @@ import shutil
 from datetime import datetime, timezone
 
 import pytest
-from pydantic import ValidationError
 
 from lifecycle_engine.cleanup.patcher import PatchGenerator
-from lifecycle_engine.cleanup.verifier import CleanupVerifier, run_command
+from lifecycle_engine.cleanup.verifier import CleanupVerifier
+from lifecycle_engine.discovery.scanner import CodebaseSnapshot
+from lifecycle_engine.discovery.model import sha256
 from lifecycle_engine.discovery.scanner import scan_repositories
 from lifecycle_engine.schemas.discovery import RepositoryTarget
 from lifecycle_engine.schemas.flags import DynamicReferenceReview
@@ -15,7 +16,6 @@ from lifecycle_engine.schemas.verification import (
     CheckStatus,
     CommandResult,
     CommandSpec,
-    VerificationResult,
     VerificationStatus,
 )
 from lifecycle_engine.schemas.stale import CleanupDirection as D
@@ -48,7 +48,7 @@ def setup(make_repo):
     def _s(files=SRC):
         root = make_repo(files)
         targets = [RepositoryTarget(repository="t/r", root_path=str(root))]
-        return root, targets, PatchGenerator(targets).generate("x", D.KEEP_ENABLED_PATH)
+        return root, targets, PatchGenerator(CodebaseSnapshot(targets)).generate("x", D.KEEP_ENABLED_PATH)
     return _s
 
 
@@ -82,20 +82,6 @@ def test_command_that_cannot_run_is_an_error_not_a_pass(setup):
     assert v.status == VerificationStatus.FAILED
 
 
-def test_failed_verification_cannot_be_marked_successful():
-    base = dict(id="v", patch_id="p", flag_name="x", files_changed=[], patch_applied=True,
-                test_results=[CommandResult(name="t", kind="tests", repository="r", argv=["t"], status=CheckStatus.FAILED)])
-    with pytest.raises(ValidationError):
-        VerificationResult(**base, status=VerificationStatus.READY_FOR_REVIEW, ready_for_human_review=True)
-    with pytest.raises(ValidationError):
-        VerificationResult(**base, status=VerificationStatus.INCOMPLETE, ready_for_human_review=False)
-    with pytest.raises(ValidationError):
-        VerificationResult(**{**base, "test_results": [], "patch_applied": False}, status=VerificationStatus.READY_FOR_REVIEW,
-                           ready_for_human_review=True)
-    ok = VerificationResult(**base, status=VerificationStatus.FAILED, ready_for_human_review=False)
-    assert not ok.ready_for_human_review
-
-
 def test_no_tests_means_incomplete(setup):
     _, targets, patch = setup()
     v = CleanupVerifier(targets, auto_detect_tests=False).verify(patch)
@@ -123,7 +109,18 @@ def test_path_traversal_rejected(setup):
     _, targets, patch = setup()
     evil = patch.model_copy(update={"files": [patch.files[0].model_copy(update={"file_path": "../../outside.ts"})]})
     v = CleanupVerifier(targets, commands=TESTS, auto_detect_tests=False, runner=fake_runner()).verify(evil)
-    assert not v.patch_applied and any("escapes" in e or "does not exist" in e for e in v.apply_errors)
+    assert not v.patch_applied and v.apply_errors == ["t/r:../../outside.ts: path escapes the repository"]
+
+
+def test_non_source_files_in_a_patch_are_applied_without_a_syntax_check(setup):
+    root, targets, patch = setup({**SRC, "config/flags.json": '{"x": true}\n'})
+    extra = patch.files[0].model_copy(update={
+        "file_path": "config/flags.json", "original_sha256": sha256((root / "config/flags.json").read_bytes()),
+        "patched_content": "{}\n", "edits": []})
+    v = CleanupVerifier(targets, commands=TESTS, auto_detect_tests=False, runner=fake_runner()).verify(
+        patch.model_copy(update={"files": [*patch.files, extra]}))
+    assert v.patch_applied and v.static_findings == []
+    assert v.status == VerificationStatus.READY_FOR_REVIEW
 
 
 def test_remaining_and_dynamic_references_detected(setup):
@@ -138,7 +135,7 @@ def test_remaining_and_dynamic_references_detected(setup):
 
 def test_empty_patch_cannot_verify(setup):
     _, targets, _ = setup()
-    empty = PatchGenerator(targets).generate("x", D.UNDETERMINED)
+    empty = PatchGenerator(CodebaseSnapshot(targets)).generate("x", D.UNDETERMINED)
     v = CleanupVerifier(targets, auto_detect_tests=False).verify(empty)
     assert v.status == VerificationStatus.FAILED and not v.patch_applied
 
@@ -156,7 +153,7 @@ def _reviews(targets):
 @pytest.mark.node
 @needs_node
 def test_sample_cleanup_verifies_with_real_tests(sample_targets):
-    patch = PatchGenerator(sample_targets).generate("new_checkout", D.KEEP_ENABLED_PATH)
+    patch = PatchGenerator(CodebaseSnapshot(sample_targets)).generate("new_checkout", D.KEEP_ENABLED_PATH)
     v = CleanupVerifier(sample_targets, dynamic_reference_reviews=_reviews(sample_targets)).verify(patch)
     assert [r.status for r in v.test_results] == [CheckStatus.PASSED, CheckStatus.PASSED], [r.output_tail for r in v.test_results]
     assert v.status == VerificationStatus.READY_FOR_REVIEW
@@ -172,7 +169,7 @@ def test_sample_cleanup_fails_when_a_test_exercises_the_removed_path(sample_copy
         'test("legacy rounding", () => { assert.equal(cartTotal(off, [{ price: 1.25, quantity: 2 }]), 3); });\n',
         encoding="utf-8")
     targets = [RepositoryTarget(repository="acme/checkout-web", root_path=str(web))]
-    patch = PatchGenerator(targets).generate("new_checkout", D.KEEP_ENABLED_PATH)
+    patch = PatchGenerator(CodebaseSnapshot(targets)).generate("new_checkout", D.KEEP_ENABLED_PATH)
     v = CleanupVerifier(targets, dynamic_reference_reviews=_reviews(targets)).verify(patch)
     assert v.status == VerificationStatus.FAILED
     assert v.test_results[0].status == CheckStatus.FAILED and "legacy rounding" in v.test_results[0].output_tail

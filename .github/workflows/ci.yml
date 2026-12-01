@@ -43,6 +43,10 @@ jobs:
       - run: pip install -r requirements-engine.txt # backend + lifecycle engine
       - name: Unit tests (in-memory SQLite)
         run: pytest -q
+      - name: The web app's copy of the API schema is current
+        run: |
+          python scripts/export_openapi.py
+          git diff --exit-code ../web/openapi.json || (echo "Run: python scripts/export_openapi.py (apps/api), then npm run api:types (apps/web)" && exit 1)
       - name: Migrations apply cleanly to a fresh Postgres
         env:
           DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/postgres
@@ -91,6 +95,10 @@ jobs:
           cache: npm
           cache-dependency-path: apps/web/package-lock.json
       - run: npm ci
+      - name: The generated API types match openapi.json
+        run: |
+          npm run api:types
+          git diff --exit-code src/lib/api-schema.ts || (echo "Run: npm run api:types" && exit 1)
       - run: npm run lint
       - run: npx tsc --noEmit
       - run: npm run build
@@ -126,9 +134,12 @@ jobs:
         with:
           python-version-file: apps/api/.python-version
           cache: pip
-          cache-dependency-path: apps/api/requirements.txt
+          cache-dependency-path: |
+            apps/api/requirements.txt
+            services/lifecycle-engine/pyproject.toml
+      # The models import the lifecycle engine (lifecycle states come from it).
       - if: steps.check.outputs.ok == 'true'
-        run: pip install -r requirements.txt && alembic upgrade head
+        run: pip install -r requirements-engine.txt && alembic upgrade head
 
   deploy:
     name: Deploy ${{ matrix.name }}

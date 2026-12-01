@@ -2,18 +2,25 @@
 
 from __future__ import annotations
 
-from typing import Iterator
+from collections import Counter
+from typing import Iterable, Iterator
 
 from tree_sitter import Node
 
 # Expression wrappers that do not change the runtime value of the inner expression.
-TRANSPARENT_WRAPPERS = {
+TRANSPARENT_WRAPPERS = frozenset({
     "parenthesized_expression",
     "as_expression",
     "satisfies_expression",
     "non_null_expression",
     "type_assertion",
-}
+})
+# Wrappers whose truthiness equals the inner expression's (the transparent ones plus `await`).
+# Branch detection and cleanup transforms climb through exactly these.
+VALUE_WRAPPERS = TRANSPARENT_WRAPPERS | {"await_expression"}
+
+# Statements that leave the enclosing block; a block holding only one of them is a guard clause.
+EXIT_STATEMENTS = frozenset({"return_statement", "throw_statement", "continue_statement", "break_statement"})
 
 FUNCTION_NODES = {
     "function_declaration",
@@ -33,7 +40,7 @@ def text(node: Node | None, src: bytes) -> str:
 
 def unwrap(node: Node | None) -> Node | None:
     """Strip parentheses / `as` / `satisfies` / `!` / `await` wrappers."""
-    while node is not None and (node.type in TRANSPARENT_WRAPPERS or node.type == "await_expression"):
+    while node is not None and node.type in VALUE_WRAPPERS:
         inner = [c for c in node.named_children if c.type not in ("type_annotation",) and not c.type.endswith("_type")]
         if not inner:
             break
@@ -55,6 +62,21 @@ def string_value(node: Node | None, src: bytes) -> str | None:
     return None
 
 
+def block_statements(node: Node | None) -> list[Node]:
+    """The statements of a `{ ... }` block (comments skipped), or the single statement itself."""
+    if node is None:
+        return []
+    if node.type == "statement_block":
+        return [c for c in node.named_children if c.type != "comment"]
+    return [node]
+
+
+def is_guard_body(node: Node | None) -> bool:
+    """True when the block's only statement leaves it (return/throw/continue/break)."""
+    stmts = block_statements(node)
+    return len(stmts) == 1 and stmts[0].type in EXIT_STATEMENTS
+
+
 def walk(node: Node) -> Iterator[Node]:
     stack = [node]
     while stack:
@@ -68,6 +90,24 @@ def ancestors(node: Node) -> Iterator[Node]:
     while p is not None:
         yield p
         p = p.parent
+
+
+def in_import(node: Node) -> bool:
+    return any(a.type == "import_statement" for a in ancestors(node))
+
+
+def identifiers(root: Node, kinds: Iterable[str] = ("identifier",), *, outside_imports: bool = False) -> Iterator[Node]:
+    """Identifier-like nodes of the given node types under `root`, optionally skipping import statements."""
+    kinds = frozenset(kinds)
+    for n in walk(root):
+        if n.type in kinds and not (outside_imports and in_import(n)):
+            yield n
+
+
+def identifier_counts(root: Node, src: bytes, kinds: Iterable[str] = ("identifier",), *,
+                      outside_imports: bool = False) -> Counter:
+    """How often each identifier text occurs under `root` (see `identifiers`)."""
+    return Counter(text(n, src) for n in identifiers(root, kinds, outside_imports=outside_imports))
 
 
 def function_name(fn: Node, src: bytes) -> str | None:
@@ -132,3 +172,13 @@ def line_indent(src: bytes, byte_offset: int) -> str:
     while i < len(src) and src[i : i + 1] in (b" ", b"\t"):
         i += 1
     return src[start:i].decode("utf-8")
+
+
+def whole_line_removal(src: bytes, start: int, end: int) -> tuple[int, int]:
+    """Extend a removal to the full line(s) when nothing else remains on them."""
+    ls = src.rfind(b"\n", 0, start) + 1
+    le = src.find(b"\n", end)
+    le = len(src) if le == -1 else le
+    if src[ls:start].strip() == b"" and src[end:le].strip() in (b"", b";"):
+        return ls, min(le + 1, len(src))
+    return start, end

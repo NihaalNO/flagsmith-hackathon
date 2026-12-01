@@ -8,12 +8,11 @@
 from __future__ import annotations
 
 import argparse
-import json
 import sys
 from pathlib import Path
 
 from .schemas.discovery import RepositoryTarget
-from .schemas.flags import FlagConfiguration
+from .schemas.flags import FlagConfiguration, load_flag_configurations
 
 
 def _targets(values: list[str]) -> list[RepositoryTarget]:
@@ -27,8 +26,7 @@ def _targets(values: list[str]) -> list[RepositoryTarget]:
 def _configs(path: str | None) -> dict[str, FlagConfiguration]:
     if not path:
         return {}
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
-    return {c["flag_name"]: FlagConfiguration.model_validate(c) for c in data.get("flags", data)}
+    return load_flag_configurations(path)
 
 
 def main(argv: list[str] | None = None) -> int:

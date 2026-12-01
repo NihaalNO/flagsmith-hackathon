@@ -50,7 +50,10 @@
           "end_column": 41,
           "start_byte": 227,
           "end_byte": 241
-        }
+        },
+        "signal": null,
+        "direction": null,
+        "is_hypothesis": false
       },
       {
         "id": "ref_ad7c8ddced41e4e2",
@@ -65,7 +68,10 @@
           "end_column": 34,
           "start_byte": 298,
           "end_byte": 324
-        }
+        },
+        "signal": null,
+        "direction": null,
+        "is_hypothesis": false
       },
       {
         "id": "ref_c8b5c7ed10ffcaf1",
@@ -80,7 +86,10 @@
           "end_column": 47,
           "start_byte": 575,
           "end_byte": 615
-        }
+        },
+        "signal": null,
+        "direction": null,
+        "is_hypothesis": false
       },
       {
         "id": "ref_5c616e92f5df7d25",
@@ -95,7 +104,10 @@
           "end_column": 45,
           "start_byte": 156,
           "end_byte": 194
-        }
+        },
+        "signal": null,
+        "direction": null,
+        "is_hypothesis": false
       },
       {
         "id": "ref_c54be1ce3cc82af2",
@@ -110,7 +122,10 @@
           "end_column": 31,
           "start_byte": 338,
           "end_byte": 359
-        }
+        },
+        "signal": null,
+        "direction": null,
+        "is_hypothesis": false
       },
       {
         "id": "branch_e79e722ba92f3aac",
@@ -125,7 +140,10 @@
           "end_column": 73,
           "start_byte": 298,
           "end_byte": 363
-        }
+        },
+        "signal": null,
+        "direction": null,
+        "is_hypothesis": false
       },
       {
         "id": "branch_3df4b31b8e52ff45",
@@ -140,7 +158,10 @@
           "end_column": 4,
           "start_byte": 571,
           "end_byte": 697
-        }
+        },
+        "signal": null,
+        "direction": null,
+        "is_hypothesis": false
       },
       {
         "id": "branch_48c27b64930659ae",
@@ -155,7 +176,10 @@
           "end_column": 4,
           "start_byte": 152,
           "end_byte": 228
-        }
+        },
+        "signal": null,
+        "direction": null,
+        "is_hypothesis": false
       },
       {
         "id": "sym_956b7e4cdf88",
@@ -170,7 +194,10 @@
           "end_column": 2,
           "start_byte": 175,
           "end_byte": 383
-        }
+        },
+        "signal": null,
+        "direction": null,
+        "is_hypothesis": false
       },
       {
         "id": "sym_4dabb44b9c7c",
@@ -185,7 +212,10 @@
           "end_column": 2,
           "start_byte": 498,
           "end_byte": 699
-        }
+        },
+        "signal": null,
+        "direction": null,
+        "is_hypothesis": false
       },
       {
         "id": "sym_d57cb3b6928a",
@@ -200,7 +230,10 @@
           "end_column": 2,
           "start_byte": 46,
           "end_byte": 255
-        }
+        },
+        "signal": null,
+        "direction": null,
+        "is_hypothesis": false
       },
       {
         "id": "sym_bebffab0b11c",
@@ -215,7 +248,10 @@
           "end_column": 2,
           "start_byte": 35,
           "end_byte": 142
-        }
+        },
+        "signal": null,
+        "direction": null,
+        "is_hypothesis": false
       },
       {
         "id": "sym_e68fbedadf54",
@@ -230,7 +266,10 @@
           "end_column": 2,
           "start_byte": 323,
           "end_byte": 489
-        }
+        },
+        "signal": null,
+        "direction": null,
+        "is_hypothesis": false
       },
       {
         "id": "sym_9ba6081921d8",
@@ -245,7 +284,10 @@
           "end_column": 2,
           "start_byte": 35,
           "end_byte": 134
-        }
+        },
+        "signal": null,
+        "direction": null,
+        "is_hypothesis": false
       },
       {
         "id": "sym_8401430a39b7",
@@ -260,18 +302,24 @@
           "end_column": 2,
           "start_byte": 150,
           "end_byte": 321
-        }
+        },
+        "signal": null,
+        "direction": null,
+        "is_hypothesis": false
       },
       {
         "id": "test_6a59c67aaa3f",
         "kind": "related_test",
         "summary": "strong test association acme/checkout-web:src/lib/cart.test.ts: imports flag-controlled module src/lib/cart.ts; references related symbols: cartTotal",
-        "location": null
+        "location": null,
+        "signal": null,
+        "direction": null,
+        "is_hypothesis": false
       },
       {
         "id": "finding_7bb221757a103bd7",
         "kind": "analysis_finding",
-        "summary": "[hypothesis] the disabled path is not taken in all known environments under the current configuration (flag uniformly on); it may still run in other environments, local development, tests or after a configuration change",
+        "summary": "the disabled path is not taken in all known environments under the current configuration (flag uniformly on); it may still run in other environments, local development, tests or after a configuration change",
         "location": {
           "repository": "acme/checkout-web",
           "file_path": "src/checkout/CheckoutPage.tsx",
@@ -281,12 +329,15 @@
           "end_column": 73,
           "start_byte": 345,
           "end_byte": 363
-        }
+        },
+        "signal": null,
+        "direction": null,
+        "is_hypothesis": true
       },
       {
         "id": "finding_1f26f1d6b3f23585",
         "kind": "analysis_finding",
-        "summary": "[hypothesis] the disabled path is not taken in all known environments under the current configuration (flag uniformly on); it may still run in other environments, local development, tests or after a configuration change",
+        "summary": "the disabled path is not taken in all known environments under the current configuration (flag uniformly on); it may still run in other environments, local development, tests or after a configuration change",
         "location": {
           "repository": "acme/checkout-web",
           "file_path": "src/lib/cart.ts",
@@ -296,12 +347,15 @@
           "end_column": 31,
           "start_byte": 667,
           "end_byte": 693
-        }
+        },
+        "signal": null,
+        "direction": null,
+        "is_hypothesis": true
       },
       {
         "id": "finding_7f34928e59f88d44",
         "kind": "analysis_finding",
-        "summary": "[hypothesis] the disabled path is not taken in all known environments under the current configuration (flag uniformly on); it may still run in other environments, local development, tests or after a configuration change",
+        "summary": "the disabled path is not taken in all known environments under the current configuration (flag uniformly on); it may still run in other environments, local development, tests or after a configuration change",
         "location": {
           "repository": "acme/pricing-service",
           "file_path": "src/handlers.ts",
@@ -311,109 +365,163 @@
           "end_column": 25,
           "start_byte": 231,
           "end_byte": 253
-        }
+        },
+        "signal": null,
+        "direction": null,
+        "is_hypothesis": true
       },
       {
         "id": "ev_289d3e270aa5",
-        "kind": "stale:flag_age",
-        "summary": "[supports] flag is 271 days old; age alone does not indicate staleness",
-        "location": null
+        "kind": "stale_signal",
+        "summary": "flag is 271 days old; age alone does not indicate staleness",
+        "location": null,
+        "signal": "flag_age",
+        "direction": "supports",
+        "is_hypothesis": false
       },
       {
         "id": "ev_268abcb8515d",
-        "kind": "stale:production_state",
-        "summary": "[supports] flag is uniformly enabled (100%) in all production environments; this alone does not prove the rollout is finished",
-        "location": null
+        "kind": "stale_signal",
+        "summary": "flag is uniformly enabled (100%) in all production environments; this alone does not prove the rollout is finished",
+        "location": null,
+        "signal": "production_state",
+        "direction": "supports",
+        "is_hypothesis": false
       },
       {
         "id": "ev_cc4b0d4e226e",
-        "kind": "stale:environments_agree",
-        "summary": "[supports] all non-production environments match production",
-        "location": null
+        "kind": "stale_signal",
+        "summary": "all non-production environments match production",
+        "location": null,
+        "signal": "environments_agree",
+        "direction": "supports",
+        "is_hypothesis": false
       },
       {
         "id": "ev_e3c26e039c4a",
-        "kind": "stale:config_stability",
-        "summary": "[supports] production configuration unchanged for 104 days",
-        "location": null
+        "kind": "stale_signal",
+        "summary": "production configuration unchanged for 104 days",
+        "location": null,
+        "signal": "config_stability",
+        "direction": "supports",
+        "is_hypothesis": false
       },
       {
         "id": "ev_7f63158517f4",
-        "kind": "stale:ownership",
-        "summary": "[neutral] owners: checkout-team@acme.example",
-        "location": null
+        "kind": "stale_signal",
+        "summary": "owners: checkout-team@acme.example",
+        "location": null,
+        "signal": "ownership",
+        "direction": "neutral",
+        "is_hypothesis": false
       },
       {
         "id": "ev_28bbc7aa822f",
-        "kind": "stale:owner_confirmation",
-        "summary": "[supports] checkout-team@acme.example confirmed the flag is no longer needed (release)",
-        "location": null
+        "kind": "stale_signal",
+        "summary": "checkout-team@acme.example confirmed the flag is no longer needed (release)",
+        "location": null,
+        "signal": "owner_confirmation",
+        "direction": "supports",
+        "is_hypothesis": false
       },
       {
         "id": "ev_e23da9bb95f7",
-        "kind": "stale:dynamic_reference_review",
-        "summary": "[neutral] checkout-lead@acme.example reviewed dynamic reference src/lib/experiments.ts:9 (`name`) and confirmed it does not evaluate this flag",
-        "location": null
+        "kind": "stale_signal",
+        "summary": "checkout-lead@acme.example reviewed dynamic reference src/lib/experiments.ts:9 (`name`) and confirmed it does not evaluate this flag",
+        "location": null,
+        "signal": "dynamic_reference_review",
+        "direction": "neutral",
+        "is_hypothesis": false
       },
       {
         "id": "ev_6e75531dbaf0",
-        "kind": "stale:code_reference_count",
-        "summary": "[neutral] 4 confirmed reference(s) in 3 file(s): acme/checkout-web:src/checkout/CheckoutPage.tsx, acme/checkout-web:src/lib/cart.ts, acme/pricing-service:src/handlers.ts",
-        "location": null
+        "kind": "stale_signal",
+        "summary": "4 confirmed reference(s) in 3 file(s): acme/checkout-web:src/checkout/CheckoutPage.tsx, acme/checkout-web:src/lib/cart.ts, acme/pricing-service:src/handlers.ts",
+        "location": null,
+        "signal": "code_reference_count",
+        "direction": "neutral",
+        "is_hypothesis": false
       },
       {
         "id": "ev_c494eae3472f",
-        "kind": "stale:evaluation_activity",
-        "summary": "[neutral] 120344 evaluation(s) in the last 30 days",
-        "location": null
+        "kind": "stale_signal",
+        "summary": "120344 evaluation(s) in the last 30 days",
+        "location": null,
+        "signal": "evaluation_activity",
+        "direction": "neutral",
+        "is_hypothesis": false
       },
       {
         "id": "edit_dcc6b26333b2",
         "kind": "patch_edit",
         "summary": "acme/checkout-web:src/checkout/CheckoutPage.tsx:7 remove_subscription: flag removed from useFlags()",
-        "location": null
+        "location": null,
+        "signal": null,
+        "direction": null,
+        "is_hypothesis": false
       },
       {
         "id": "edit_a20e956cb700",
         "kind": "patch_edit",
         "summary": "acme/checkout-web:src/checkout/CheckoutPage.tsx:11 keep_branch: render `<NewCheckout />` unconditionally",
-        "location": null
+        "location": null,
+        "signal": null,
+        "direction": null,
+        "is_hypothesis": false
       },
       {
         "id": "edit_e5b5da6ebe4c",
         "kind": "patch_edit",
         "summary": "acme/checkout-web:src/checkout/CheckoutPage.tsx:7 remove_statement: useFlags() no longer subscribes to any flag; removed",
-        "location": null
+        "location": null,
+        "signal": null,
+        "direction": null,
+        "is_hypothesis": false
       },
       {
         "id": "edit_4af59029bdbf",
         "kind": "patch_edit",
         "summary": "acme/checkout-web:src/checkout/CheckoutPage.tsx:2 remove_unused_import: import of useFlags no longer used; removed",
-        "location": null
+        "location": null,
+        "signal": null,
+        "direction": null,
+        "is_hypothesis": false
       },
       {
         "id": "edit_bfaf52e00bf2",
         "kind": "patch_edit",
         "summary": "acme/checkout-web:src/checkout/CheckoutPage.tsx:4 remove_unused_import: import of LegacyCheckout no longer used; removed",
-        "location": null
+        "location": null,
+        "signal": null,
+        "direction": null,
+        "is_hypothesis": false
       },
       {
         "id": "edit_515695363a23",
         "kind": "patch_edit",
         "summary": "acme/checkout-web:src/lib/cart.ts:23 keep_branch: if-consequence kept, else-branch removed",
-        "location": null
+        "location": null,
+        "signal": null,
+        "direction": null,
+        "is_hypothesis": false
       },
       {
         "id": "edit_a1d702c9bd05",
         "kind": "patch_edit",
         "summary": "acme/checkout-web:src/lib/cart.ts:2 remove_unused_import: import of FLAGS no longer used; removed",
-        "location": null
+        "location": null,
+        "signal": null,
+        "direction": null,
+        "is_hypothesis": false
       },
       {
         "id": "edit_fa6a62f0f729",
         "kind": "patch_edit",
         "summary": "acme/pricing-service:src/handlers.ts:5 keep_branch: guard always taken: keep `return { version: 2 };` and drop unreachable statements after the guard",
-        "location": null
+        "location": null,
+        "signal": null,
+        "direction": null,
+        "is_hypothesis": false
       }
     ],
     "affected_files": [
@@ -572,7 +680,7 @@
       "error": null
     },
     "is_recommendation": true,
-    "created_at": "2026-11-27T13:54:03.221741Z"
+    "created_at": "2026-12-01T01:30:56.799400Z"
   },
   "stale_finding": {
     "id": "stale_f5c952356bc1be78",
@@ -688,7 +796,7 @@
   "analysis": {
     "id": "analysis_48866060f727574e",
     "flag_name": "new_checkout",
-    "generated_at": "2026-11-27T13:54:03.029025Z",
+    "generated_at": "2026-12-01T01:30:56.589403Z",
     "repositories": [
       "acme/checkout-web",
       "acme/pricing-service"
@@ -723,7 +831,6 @@
         "context": {
           "snippet": "const flags = useFlags([\"new_checkout\"]);",
           "enclosing_function": "CheckoutPage",
-          "in_conditional": false,
           "is_test_file": false
         }
       },
@@ -756,7 +863,6 @@
         "context": {
           "snippet": "{flags.new_checkout.enabled ? <NewCheckout /> : <LegacyCheckout />}",
           "enclosing_function": "CheckoutPage",
-          "in_conditional": true,
           "is_test_file": false
         }
       },
@@ -790,7 +896,6 @@
         "context": {
           "snippet": "if (flagsmith.hasFeature(FLAGS.NEW_CHECKOUT)) {",
           "enclosing_function": "cartTotal",
-          "in_conditional": true,
           "is_test_file": false
         }
       },
@@ -823,7 +928,6 @@
         "context": {
           "snippet": "if (flags.isFeatureEnabled(\"new_checkout\")) {",
           "enclosing_function": "quoteHandler",
-          "in_conditional": true,
           "is_test_file": false
         }
       }
@@ -1243,7 +1347,6 @@
         "context": {
           "snippet": "return client.getValue(name);",
           "enclosing_function": "readFlag",
-          "in_conditional": false,
           "is_test_file": false
         }
       }
@@ -1377,7 +1480,7 @@
     ],
     "base_scan_id": "scan_d0ab07e92284a861",
     "generated_by": "deterministic-transformer",
-    "created_at": "2026-11-27T13:54:03.214126Z",
+    "created_at": "2026-12-01T01:30:56.790018Z",
     "notes": []
   }
 }

@@ -21,7 +21,8 @@ from dataclasses import dataclass
 from tree_sitter import Node
 
 from ..discovery import ast_utils as A
-from ..discovery.ecmascript import ModuleInfo
+from ..discovery.model import ModuleInfo
+from ..discovery.sdk_patterns import flag_property_access
 from ..schemas.discovery import FlagReference, UsageType
 from ..schemas.patch import EditKind
 
@@ -42,12 +43,6 @@ class Edit:
     description: str
     reference_id: str | None
     line: int
-
-
-@dataclass
-class EditResult:
-    edits: list[Edit]
-    manual: list[str]
 
 
 def _literal(value) -> str:
@@ -82,37 +77,19 @@ def _statements_text(stmts: list[Node], src: bytes, target_indent: str) -> str:
     return eol.join(out)
 
 
-def _block_stmts(node: Node | None) -> list[Node]:
-    if node is None:
-        return []
-    if node.type == "statement_block":
-        return [c for c in node.named_children if c.type != "comment"]
-    return [node]
-
-
-def _whole_line_removal(src: bytes, start: int, end: int) -> tuple[int, int]:
-    """Extend a removal to the full line(s) when nothing else remains on them."""
-    ls = src.rfind(b"\n", 0, start) + 1
-    le = src.find(b"\n", end)
-    le = len(src) if le == -1 else le
-    if src[ls:start].strip() == b"" and src[end:le].strip() in (b"", b";"):
-        return ls, min(le + 1, len(src))
-    return start, end
-
-
-def _bool_node_for(ref: FlagReference, node: Node, src: bytes) -> Node:
-    """The node whose truthiness equals the flag's enabled state."""
-    if ref.usage_type == UsageType.FLAG_OBJECT_RETRIEVAL:
-        p = node.parent
-        if p is not None and p.type == "member_expression" and A.text(p.child_by_field_name("property"), src) == "enabled":
-            return p
-    return node
+def _property_access(ref: FlagReference, node: Node, src: bytes, usage: UsageType) -> Node | None:
+    """For a flag-object reference, its `.enabled` (usage BOOLEAN_EVALUATION) or `.value`
+    (VALUE_RETRIEVAL) access; None when the object is not read that way."""
+    if ref.usage_type != UsageType.FLAG_OBJECT_RETRIEVAL:
+        return None
+    access = flag_property_access(node, src)
+    return access[0] if access is not None and access[1] == usage else None
 
 
 def boolean_edit(ref: FlagReference, node: Node, m: ModuleInfo, value: bool) -> Edit | str:
     """Edit for one boolean flag check, or a reason string if it must be done manually."""
     src = m.src
-    expr = _bool_node_for(ref, node, src)
+    expr = _property_access(ref, node, src, UsageType.BOOLEAN_EVALUATION) or node  # truthiness == enabled state
     known: bool | None = value
     line = expr.start_point[0] + 1
 
@@ -121,7 +98,7 @@ def boolean_edit(ref: FlagReference, node: Node, m: ModuleInfo, value: bool) -> 
         if p is None:
             break
         t = p.type
-        if t in ("parenthesized_expression", "await_expression", "non_null_expression", "as_expression"):
+        if t in A.VALUE_WRAPPERS:
             expr = p
             continue
         if t == "unary_expression" and A.text(p.child_by_field_name("operator"), src) == "!":
@@ -175,31 +152,30 @@ def _known_value_edit(ref, expr: Node, known: bool, m: ModuleInfo, line: int) ->
         alt_clause = c.child_by_field_name("alternative")
         alt = alt_clause.named_children[0] if alt_clause is not None and alt_clause.named_children else None
         indent = A.line_indent(src, c.start_byte)
-        is_guard = alt is None and len(_block_stmts(cons)) == 1 and _block_stmts(cons)[0].type in (
-            "return_statement", "throw_statement", "continue_statement", "break_statement")
+        is_guard = alt is None and A.is_guard_body(cons)
         if known:
             if is_guard and c.parent is not None and c.parent.type in ("statement_block", "program"):
                 siblings = [s for s in c.parent.named_children if s.type != "comment"]
                 last = siblings[-1]
-                kept = _statements_text(_block_stmts(cons), src, indent)
+                kept = _statements_text(A.block_statements(cons), src, indent)
                 dropped = "statements after the guard" if last != c else ""
                 return Edit(c.start_byte, last.end_byte, kept, EditKind.KEEP_BRANCH,
                             f"guard always taken: keep `{kept[:60]}`" + (f" and drop unreachable {dropped}" if dropped else ""),
                             ref.id, line)
-            kept = _statements_text(_block_stmts(cons), src, indent)
+            kept = _statements_text(A.block_statements(cons), src, indent)
             if not kept:
-                s, e = _whole_line_removal(src, c.start_byte, c.end_byte)
+                s, e = A.whole_line_removal(src, c.start_byte, c.end_byte)
                 return Edit(s, e, "", EditKind.REMOVE_CONDITIONAL, "kept branch is empty; conditional removed", ref.id, line)
             return Edit(c.start_byte, c.end_byte, kept, EditKind.KEEP_BRANCH, "if-consequence kept, else-branch removed", ref.id, line)
         # condition always false
         if alt is None:
-            s, e = _whole_line_removal(src, c.start_byte, c.end_byte)
+            s, e = A.whole_line_removal(src, c.start_byte, c.end_byte)
             return Edit(s, e, "", EditKind.REMOVE_CONDITIONAL, "condition never true; if-statement removed", ref.id, line)
         if alt.type == "if_statement":
             return Edit(c.start_byte, c.end_byte, A.text(alt, src), EditKind.KEEP_BRANCH, "else-if chain promoted", ref.id, line)
-        kept = _statements_text(_block_stmts(alt), src, indent)
+        kept = _statements_text(A.block_statements(alt), src, indent)
         if not kept:
-            s, e = _whole_line_removal(src, c.start_byte, c.end_byte)
+            s, e = A.whole_line_removal(src, c.start_byte, c.end_byte)
             return Edit(s, e, "", EditKind.REMOVE_CONDITIONAL, "kept branch is empty; conditional removed", ref.id, line)
         return Edit(c.start_byte, c.end_byte, kept, EditKind.KEEP_BRANCH, "else-branch kept, if-consequence removed", ref.id, line)
 
@@ -211,17 +187,17 @@ def _known_value_edit(ref, expr: Node, known: bool, m: ModuleInfo, line: int) ->
             return Edit(jsx.start_byte, jsx.end_byte, A.text(inner, src), EditKind.KEEP_BRANCH,
                         f"render `{A.text(inner, src)[:60]}` unconditionally", ref.id, line)
         if jsx is not None and inner is not None and A.text(inner, src) in EMPTY_RENDER:
-            s, e = _whole_line_removal(src, jsx.start_byte, jsx.end_byte)
+            s, e = A.whole_line_removal(src, jsx.start_byte, jsx.end_byte)
             return Edit(s, e, "", EditKind.REMOVE_CONDITIONAL, "kept branch renders nothing; expression removed", ref.id, line)
         text = _expr_text(chosen, src, c)
         return Edit(c.start_byte, c.end_byte, text, EditKind.KEEP_BRANCH, f"ternary replaced by `{text[:60]}`", ref.id, line)
 
     if c.type == "jsx_expression":
-        s, e = _whole_line_removal(src, c.start_byte, c.end_byte)
+        s, e = A.whole_line_removal(src, c.start_byte, c.end_byte)
         return Edit(s, e, "", EditKind.REMOVE_CONDITIONAL, "boolean JSX expression renders nothing; removed", ref.id, line)
 
     if c.type == "expression_statement":
-        s, e = _whole_line_removal(src, c.start_byte, c.end_byte)
+        s, e = A.whole_line_removal(src, c.start_byte, c.end_byte)
         return Edit(s, e, "", EditKind.REMOVE_STATEMENT, "statement has no effect after cleanup; removed", ref.id, line)
 
     if c.type in ("return_statement", "arguments", "variable_declarator", "pair", "arrow_function", "assignment_expression", "array"):
@@ -237,10 +213,8 @@ def value_edit(ref: FlagReference, node: Node, m: ModuleInfo, value) -> Edit | s
     line = node.start_point[0] + 1
     target = node
     if ref.usage_type == UsageType.FLAG_OBJECT_RETRIEVAL:
-        p = node.parent
-        if p is not None and p.type == "member_expression" and A.text(p.child_by_field_name("property"), src) == "value":
-            target = p
-        else:
+        target = _property_access(ref, node, src, UsageType.VALUE_RETRIEVAL)
+        if target is None:
             return f"line {line}: flag object `{A.text(node, src)}` is used directly; inline manually"
     lit = _literal(value)
     return Edit(target.start_byte, target.end_byte, lit, EditKind.INLINE_VALUE,

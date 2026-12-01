@@ -53,7 +53,10 @@
           "end_column": 48,
           "start_byte": 358,
           "end_byte": 398
-        }
+        },
+        "signal": null,
+        "direction": null,
+        "is_hypothesis": false
       },
       {
         "id": "ref_c54be1ce3cc82af2",
@@ -68,7 +71,10 @@
           "end_column": 31,
           "start_byte": 338,
           "end_byte": 359
-        }
+        },
+        "signal": null,
+        "direction": null,
+        "is_hypothesis": false
       },
       {
         "id": "branch_c4ecd9b572150f94",
@@ -83,7 +89,10 @@
           "end_column": 4,
           "start_byte": 353,
           "end_byte": 437
-        }
+        },
+        "signal": null,
+        "direction": null,
+        "is_hypothesis": false
       },
       {
         "id": "sym_5b00e084479b",
@@ -98,7 +107,10 @@
           "end_column": 2,
           "start_byte": 285,
           "end_byte": 469
-        }
+        },
+        "signal": null,
+        "direction": null,
+        "is_hypothesis": false
       },
       {
         "id": "sym_ea5ace3a6079",
@@ -113,7 +125,10 @@
           "end_column": 2,
           "start_byte": 196,
           "end_byte": 276
-        }
+        },
+        "signal": null,
+        "direction": null,
+        "is_hypothesis": false
       },
       {
         "id": "sym_844833468e05",
@@ -128,18 +143,24 @@
           "end_column": 2,
           "start_byte": 107,
           "end_byte": 187
-        }
+        },
+        "signal": null,
+        "direction": null,
+        "is_hypothesis": false
       },
       {
         "id": "test_3b6f1114e31c",
         "kind": "related_test",
         "summary": "strong test association acme/checkout-web:src/search/search.test.ts: imports flag-controlled module src/search/search.ts; references related symbols: search",
-        "location": null
+        "location": null,
+        "signal": null,
+        "direction": null,
+        "is_hypothesis": false
       },
       {
         "id": "finding_70ee79ff00679227",
         "kind": "analysis_finding",
-        "summary": "[hypothesis] the enabled path is not taken in all known environments under the current configuration (flag uniformly off); it may still run in other environments, local development, tests or after a configuration change",
+        "summary": "the enabled path is not taken in all known environments under the current configuration (flag uniformly off); it may still run in other environments, local development, tests or after a configuration change",
         "location": {
           "repository": "acme/checkout-web",
           "file_path": "src/search/search.ts",
@@ -149,67 +170,100 @@
           "end_column": 30,
           "start_byte": 440,
           "end_byte": 467
-        }
+        },
+        "signal": null,
+        "direction": null,
+        "is_hypothesis": true
       },
       {
         "id": "ev_291a120471d1",
-        "kind": "stale:flag_age",
-        "summary": "[supports] flag is 452 days old; age alone does not indicate staleness",
-        "location": null
+        "kind": "stale_signal",
+        "summary": "flag is 452 days old; age alone does not indicate staleness",
+        "location": null,
+        "signal": "flag_age",
+        "direction": "supports",
+        "is_hypothesis": false
       },
       {
         "id": "ev_9ca98e4ce726",
-        "kind": "stale:production_state",
-        "summary": "[supports] flag is uniformly disabled in all production environments; this alone does not prove the rollout is finished",
-        "location": null
+        "kind": "stale_signal",
+        "summary": "flag is uniformly disabled in all production environments; this alone does not prove the rollout is finished",
+        "location": null,
+        "signal": "production_state",
+        "direction": "supports",
+        "is_hypothesis": false
       },
       {
         "id": "ev_7eff58e15033",
-        "kind": "stale:environments_agree",
-        "summary": "[supports] all non-production environments match production",
-        "location": null
+        "kind": "stale_signal",
+        "summary": "all non-production environments match production",
+        "location": null,
+        "signal": "environments_agree",
+        "direction": "supports",
+        "is_hypothesis": false
       },
       {
         "id": "ev_56075440c003",
-        "kind": "stale:config_stability",
-        "summary": "[supports] production configuration unchanged for 321 days",
-        "location": null
+        "kind": "stale_signal",
+        "summary": "production configuration unchanged for 321 days",
+        "location": null,
+        "signal": "config_stability",
+        "direction": "supports",
+        "is_hypothesis": false
       },
       {
         "id": "ev_99a8303777f7",
-        "kind": "stale:ownership",
-        "summary": "[neutral] owners: search-team@acme.example",
-        "location": null
+        "kind": "stale_signal",
+        "summary": "owners: search-team@acme.example",
+        "location": null,
+        "signal": "ownership",
+        "direction": "neutral",
+        "is_hypothesis": false
       },
       {
         "id": "ev_e8ef2d7dc802",
-        "kind": "stale:code_reference_count",
-        "summary": "[neutral] 1 confirmed reference(s) in 1 file(s): acme/checkout-web:src/search/search.ts",
-        "location": null
+        "kind": "stale_signal",
+        "summary": "1 confirmed reference(s) in 1 file(s): acme/checkout-web:src/search/search.ts",
+        "location": null,
+        "signal": "code_reference_count",
+        "direction": "neutral",
+        "is_hypothesis": false
       },
       {
         "id": "ev_42999182d67d",
-        "kind": "stale:evaluation_activity",
-        "summary": "[neutral] 40100 evaluation(s) in the last 30 days",
-        "location": null
+        "kind": "stale_signal",
+        "summary": "40100 evaluation(s) in the last 30 days",
+        "location": null,
+        "signal": "evaluation_activity",
+        "direction": "neutral",
+        "is_hypothesis": false
       },
       {
         "id": "blk_0d52f53420f8",
         "kind": "blocker",
         "summary": "1 dynamic reference(s) may evaluate this flag at runtime: acme/checkout-web:src/lib/experiments.ts:9",
-        "location": null
+        "location": null,
+        "signal": null,
+        "direction": null,
+        "is_hypothesis": false
       },
       {
         "id": "miss_b173ebcfb520",
         "kind": "missing_evidence",
         "summary": "owner has not confirmed whether the flag is still needed",
-        "location": null
+        "location": null,
+        "signal": null,
+        "direction": null,
+        "is_hypothesis": false
       },
       {
         "id": "miss_5ee968798180",
         "kind": "missing_evidence",
         "summary": "not confirmed that every codebase consuming this flag was scanned",
-        "location": null
+        "location": null,
+        "signal": null,
+        "direction": null,
+        "is_hypothesis": false
       }
     ],
     "affected_files": [
@@ -299,7 +353,7 @@
       "error": null
     },
     "is_recommendation": true,
-    "created_at": "2026-11-27T13:54:03.279787Z"
+    "created_at": "2026-12-01T01:30:56.842871Z"
   },
   "stale_finding": {
     "id": "stale_12acc725f799cac6",
@@ -414,7 +468,7 @@
   "analysis": {
     "id": "analysis_4026af31e0f624b0",
     "flag_name": "legacy_search",
-    "generated_at": "2026-11-27T13:54:03.277671Z",
+    "generated_at": "2026-12-01T01:30:56.839935Z",
     "repositories": [
       "acme/checkout-web",
       "acme/pricing-service"
@@ -450,7 +504,6 @@
         "context": {
           "snippet": "if (!flagsmith.hasFeature(LEGACY_SEARCH_FLAG)) {",
           "enclosing_function": "search",
-          "in_conditional": true,
           "is_test_file": false
         }
       }
@@ -645,7 +698,6 @@
         "context": {
           "snippet": "return client.getValue(name);",
           "enclosing_function": "readFlag",
-          "in_conditional": false,
           "is_test_file": false
         }
       }

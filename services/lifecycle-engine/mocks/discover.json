@@ -1,7 +1,7 @@
 {
   "scan_id": "scan_d0ab07e92284a861",
   "engine_version": "0.1.0",
-  "generated_at": "2026-11-27T13:54:02.898053Z",
+  "generated_at": "2026-12-01T01:30:56.434841Z",
   "repositories": [
     "acme/checkout-web",
     "acme/pricing-service"
@@ -39,7 +39,6 @@
       "context": {
         "snippet": "const flags = useFlags([\"new_checkout\"]);",
         "enclosing_function": "CheckoutPage",
-        "in_conditional": false,
         "is_test_file": false
       }
     },
@@ -72,7 +71,6 @@
       "context": {
         "snippet": "{flags.new_checkout.enabled ? <NewCheckout /> : <LegacyCheckout />}",
         "enclosing_function": "CheckoutPage",
-        "in_conditional": true,
         "is_test_file": false
       }
     },
@@ -105,7 +103,6 @@
       "context": {
         "snippet": "const text = flagsmithClient.getValue(\"banner_text\", { fallback: \"Welcome back!\" });",
         "enclosing_function": "Banner",
-        "in_conditional": false,
         "is_test_file": false
       }
     },
@@ -138,7 +135,6 @@
       "context": {
         "snippet": "const { dark_mode } = useFlags([\"dark_mode\"], [\"plan\"]);",
         "enclosing_function": "Header",
-        "in_conditional": false,
         "is_test_file": false
       }
     },
@@ -171,7 +167,6 @@
       "context": {
         "snippet": "{dark_mode.enabled && <ThemeToggle />}",
         "enclosing_function": "Header",
-        "in_conditional": true,
         "is_test_file": false
       }
     },
@@ -205,7 +200,6 @@
       "context": {
         "snippet": "if (window.flagsmith.hasFeature(\"analytics_v2\")) {",
         "enclosing_function": "trackCheckout",
-        "in_conditional": true,
         "is_test_file": false
       }
     },
@@ -239,7 +233,6 @@
       "context": {
         "snippet": "if (flagsmith.hasFeature(FLAGS.NEW_CHECKOUT)) {",
         "enclosing_function": "cartTotal",
-        "in_conditional": true,
         "is_test_file": false
       }
     },
@@ -273,7 +266,6 @@
       "context": {
         "snippet": "return client.hasFeature(`exp_${experiment}`);",
         "enclosing_function": "isExperimentOn",
-        "in_conditional": false,
         "is_test_file": false
       }
     },
@@ -307,7 +299,6 @@
       "context": {
         "snippet": "return client.getValue(name);",
         "enclosing_function": "readFlag",
-        "in_conditional": false,
         "is_test_file": false
       }
     },
@@ -341,7 +332,6 @@
       "context": {
         "snippet": "if (!flagsmith.hasFeature(LEGACY_SEARCH_FLAG)) {",
         "enclosing_function": "search",
-        "in_conditional": true,
         "is_test_file": false
       }
     },
@@ -374,7 +364,6 @@
       "context": {
         "snippet": "return this.flagsmith.hasFeature(\"recommendations_v2\") ? 12 : 4;",
         "enclosing_function": "RecommendationService.limit",
-        "in_conditional": true,
         "is_test_file": false
       }
     },
@@ -407,7 +396,6 @@
       "context": {
         "snippet": "if (flags.isFeatureEnabled(\"new_checkout\")) {",
         "enclosing_function": "quoteHandler",
-        "in_conditional": true,
         "is_test_file": false
       }
     },
@@ -440,7 +428,6 @@
       "context": {
         "snippet": "if (flags.isFeatureEnabled(\"free_shipping\") && subtotal >= 50) {",
         "enclosing_function": "shippingCost",
-        "in_conditional": true,
         "is_test_file": false
       }
     },
@@ -473,7 +460,6 @@
       "context": {
         "snippet": "const rate = flags.getFeatureValue(\"shipping_rate\");",
         "enclosing_function": "shippingCost",
-        "in_conditional": false,
         "is_test_file": false
       }
     }
@@ -508,7 +494,6 @@
       "context": {
         "snippet": "const { dark_mode } = useFlags([\"dark_mode\"], [\"plan\"]);",
         "enclosing_function": "Header",
-        "in_conditional": false,
         "is_test_file": false
       }
     },
@@ -541,7 +526,6 @@
       "context": {
         "snippet": "const plan = flagsmith.getTrait(\"plan\");",
         "enclosing_function": "Header",
-        "in_conditional": false,
         "is_test_file": false
       }
     }

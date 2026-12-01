@@ -7,6 +7,9 @@
  "paths": {
   "/api/v1/engine/discover": {
    "post": {
+    "tags": [
+     "lifecycle-engine"
+    ],
     "summary": "Scan repositories for Flagsmith flag references",
     "operationId": "discover_api_v1_engine_discover_post",
     "requestBody": {
@@ -85,6 +88,9 @@
   },
   "/api/v1/engine/flags/analyze": {
    "post": {
+    "tags": [
+     "lifecycle-engine"
+    ],
     "summary": "Code intelligence report for one flag",
     "operationId": "analyze_api_v1_engine_flags_analyze_post",
     "requestBody": {
@@ -163,6 +169,9 @@
   },
   "/api/v1/engine/lifecycle/evaluate": {
    "post": {
+    "tags": [
+     "lifecycle-engine"
+    ],
     "summary": "Suggest a lifecycle state (never applied)",
     "operationId": "evaluate_api_v1_engine_lifecycle_evaluate_post",
     "requestBody": {
@@ -241,6 +250,9 @@
   },
   "/api/v1/engine/lifecycle/transition": {
    "post": {
+    "tags": [
+     "lifecycle-engine"
+    ],
     "summary": "Apply an evidence-gated transition",
     "operationId": "transition_api_v1_engine_lifecycle_transition_post",
     "requestBody": {
@@ -259,7 +271,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/FlagLifecycle"
+         "$ref": "#/components/schemas/FlagLifecycle-Output"
         }
        }
       }
@@ -319,6 +331,9 @@
   },
   "/api/v1/engine/stale/detect": {
    "post": {
+    "tags": [
+     "lifecycle-engine"
+    ],
     "summary": "Evaluate flags against the stale policy",
     "operationId": "stale_api_v1_engine_stale_detect_post",
     "requestBody": {
@@ -397,6 +412,9 @@
   },
   "/api/v1/engine/cleanup/plan": {
    "post": {
+    "tags": [
+     "lifecycle-engine"
+    ],
     "summary": "Evidence-backed cleanup plan",
     "operationId": "plan_api_v1_engine_cleanup_plan_post",
     "requestBody": {
@@ -475,6 +493,9 @@
   },
   "/api/v1/engine/cleanup/patch": {
    "post": {
+    "tags": [
+     "lifecycle-engine"
+    ],
     "summary": "Suggested patch for review (not applied)",
     "operationId": "patch_api_v1_engine_cleanup_patch_post",
     "requestBody": {
@@ -493,7 +514,7 @@
       "content": {
        "application/json": {
         "schema": {
-         "$ref": "#/components/schemas/CleanupPatch"
+         "$ref": "#/components/schemas/CleanupPatch-Output"
         }
        }
       }
@@ -553,6 +574,9 @@
   },
   "/api/v1/engine/cleanup/verify": {
    "post": {
+    "tags": [
+     "lifecycle-engine"
+    ],
     "summary": "Verify a patch in an isolated workspace",
     "operationId": "verify_api_v1_engine_cleanup_verify_post",
     "requestBody": {
@@ -665,7 +689,7 @@
     ],
     "title": "AnalyzeFlagRequest"
    },
-   "AppliedEdit": {
+   "AppliedEdit-Input": {
     "properties": {
      "kind": {
       "$ref": "#/components/schemas/EditKind"
@@ -715,7 +739,58 @@
     ],
     "title": "AppliedEdit"
    },
-   "Approval": {
+   "AppliedEdit-Output": {
+    "properties": {
+     "kind": {
+      "$ref": "#/components/schemas/EditKind"
+     },
+     "file_path": {
+      "type": "string",
+      "title": "File Path"
+     },
+     "line": {
+      "type": "integer",
+      "title": "Line",
+      "description": "Line in the file content the edit was computed against."
+     },
+     "reference_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reference Id"
+     },
+     "description": {
+      "type": "string",
+      "title": "Description"
+     },
+     "before": {
+      "type": "string",
+      "title": "Before"
+     },
+     "after": {
+      "type": "string",
+      "title": "After"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "kind",
+     "file_path",
+     "line",
+     "reference_id",
+     "description",
+     "before",
+     "after"
+    ],
+    "title": "AppliedEdit"
+   },
+   "Approval-Input": {
     "properties": {
      "approved_by": {
       "type": "string",
@@ -751,6 +826,43 @@
     ],
     "title": "Approval"
    },
+   "Approval-Output": {
+    "properties": {
+     "approved_by": {
+      "type": "string",
+      "minLength": 1,
+      "title": "Approved By"
+     },
+     "role": {
+      "$ref": "#/components/schemas/ApprovalRole"
+     },
+     "approved_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Approved At"
+     },
+     "comment": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Comment"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "approved_by",
+     "role",
+     "approved_at",
+     "comment"
+    ],
+    "title": "Approval"
+   },
    "ApprovalRole": {
     "type": "string",
     "enum": [
@@ -763,8 +875,7 @@
    "Blocker": {
     "properties": {
      "kind": {
-      "type": "string",
-      "title": "Kind"
+      "$ref": "#/components/schemas/BlockerKind"
      },
      "description": {
       "type": "string",
@@ -782,6 +893,18 @@
      "caps_status_at"
     ],
     "title": "Blocker"
+   },
+   "BlockerKind": {
+    "type": "string",
+    "enum": [
+     "recent_config_change",
+     "potential_references",
+     "dynamic_references",
+     "external_consumers",
+     "unscanned_consumer_activity",
+     "undetermined_direction"
+    ],
+    "title": "BlockerKind"
    },
    "BranchKind": {
     "type": "string",
@@ -816,7 +939,7 @@
     ],
     "title": "CleanupDirection"
    },
-   "CleanupPatch": {
+   "CleanupPatch-Input": {
     "properties": {
      "id": {
       "type": "string",
@@ -854,14 +977,14 @@
      },
      "files": {
       "items": {
-       "$ref": "#/components/schemas/FileChange"
+       "$ref": "#/components/schemas/FileChange-Input"
       },
       "type": "array",
       "title": "Files"
      },
      "manual_steps": {
       "items": {
-       "$ref": "#/components/schemas/ManualStep"
+       "$ref": "#/components/schemas/ManualStep-Input"
       },
       "type": "array",
       "title": "Manual Steps"
@@ -904,6 +1027,104 @@
      "direction",
      "status",
      "base_scan_id"
+    ],
+    "title": "CleanupPatch"
+   },
+   "CleanupPatch-Output": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "flag_name": {
+      "type": "string",
+      "title": "Flag Name"
+     },
+     "direction": {
+      "$ref": "#/components/schemas/CleanupDirection"
+     },
+     "inline_value": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "integer"
+       },
+       {
+        "type": "number"
+       },
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Inline Value"
+     },
+     "status": {
+      "$ref": "#/components/schemas/PatchStatus"
+     },
+     "files": {
+      "items": {
+       "$ref": "#/components/schemas/FileChange-Output"
+      },
+      "type": "array",
+      "title": "Files"
+     },
+     "manual_steps": {
+      "items": {
+       "$ref": "#/components/schemas/ManualStep-Output"
+      },
+      "type": "array",
+      "title": "Manual Steps"
+     },
+     "follow_ups": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Follow Ups",
+      "description": "Suggested review items, e.g. symbols that became unused."
+     },
+     "base_scan_id": {
+      "type": "string",
+      "title": "Base Scan Id"
+     },
+     "generated_by": {
+      "type": "string",
+      "title": "Generated By",
+      "default": "deterministic-transformer"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
+     },
+     "notes": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Notes"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "id",
+     "flag_name",
+     "direction",
+     "inline_value",
+     "status",
+     "files",
+     "manual_steps",
+     "follow_ups",
+     "base_scan_id",
+     "generated_by",
+     "created_at",
+     "notes"
     ],
     "title": "CleanupPatch"
    },
@@ -1059,9 +1280,21 @@
      "cleanup_direction",
      "recommended_action",
      "reasoning_summary",
+     "statements",
+     "evidence",
+     "affected_files",
+     "obsolete_code_paths",
+     "proposed_changes",
+     "patch_id",
+     "patch_rationale",
      "risk",
      "confidence",
-     "llm"
+     "missing_evidence",
+     "required_approvals",
+     "verification_requirements",
+     "llm",
+     "is_recommendation",
+     "created_at"
     ],
     "title": "CleanupPlan"
    },
@@ -1092,7 +1325,7 @@
      "lifecycle": {
       "anyOf": [
        {
-        "$ref": "#/components/schemas/FlagLifecycle"
+        "$ref": "#/components/schemas/FlagLifecycle-Input"
        },
        {
         "type": "null"
@@ -1119,17 +1352,6 @@
        }
       ]
      },
-     "include_patch": {
-      "type": "boolean",
-      "title": "Include Patch",
-      "description": "Generate a suggested patch when the flag is ready for cleanup.",
-      "default": true
-     },
-     "use_llm": {
-      "type": "boolean",
-      "title": "Use Llm",
-      "default": true
-     },
      "as_of": {
       "anyOf": [
        {
@@ -1140,7 +1362,19 @@
         "type": "null"
        }
       ],
-      "title": "As Of"
+      "title": "As Of",
+      "description": "Evaluation time; defaults to now."
+     },
+     "include_patch": {
+      "type": "boolean",
+      "title": "Include Patch",
+      "description": "Generate a suggested patch when the flag is ready for cleanup.",
+      "default": true
+     },
+     "use_llm": {
+      "type": "boolean",
+      "title": "Use Llm",
+      "default": true
      }
     },
     "additionalProperties": false,
@@ -1165,7 +1399,7 @@
      "patch": {
       "anyOf": [
        {
-        "$ref": "#/components/schemas/CleanupPatch"
+        "$ref": "#/components/schemas/CleanupPatch-Output"
        },
        {
         "type": "null"
@@ -1178,7 +1412,8 @@
     "required": [
      "plan",
      "stale_finding",
-     "analysis"
+     "analysis",
+     "patch"
     ],
     "title": "CleanupPlanResponse"
    },
@@ -1220,6 +1455,9 @@
     "required": [
      "span",
      "excerpt",
+     "callees",
+     "rendered_components",
+     "is_empty",
      "description"
     ],
     "title": "CodePath"
@@ -1232,6 +1470,10 @@
      },
      "kind": {
       "type": "string",
+      "enum": [
+       "tests",
+       "static"
+      ],
       "title": "Kind"
      },
      "repository": {
@@ -1288,7 +1530,11 @@
      "kind",
      "repository",
      "argv",
-     "status"
+     "status",
+     "exit_code",
+     "duration_s",
+     "output_tail",
+     "error"
     ],
     "title": "CommandResult"
    },
@@ -1300,8 +1546,11 @@
      },
      "kind": {
       "type": "string",
-      "title": "Kind",
-      "description": "'tests' or 'static'."
+      "enum": [
+       "tests",
+       "static"
+      ],
+      "title": "Kind"
      },
      "repository": {
       "type": "string",
@@ -1430,7 +1679,7 @@
      },
      "lifecycles": {
       "additionalProperties": {
-       "$ref": "#/components/schemas/FlagLifecycle"
+       "$ref": "#/components/schemas/FlagLifecycle-Input"
       },
       "type": "object",
       "title": "Lifecycles",
@@ -1663,7 +1912,8 @@
     "type": "object",
     "required": [
      "code",
-     "message"
+     "message",
+     "details"
     ],
     "title": "ErrorDetail"
    },
@@ -1707,7 +1957,7 @@
      "lifecycle": {
       "anyOf": [
        {
-        "$ref": "#/components/schemas/FlagLifecycle"
+        "$ref": "#/components/schemas/FlagLifecycle-Input"
        },
        {
         "type": "null"
@@ -1772,9 +2022,7 @@
       "title": "Id"
      },
      "kind": {
-      "type": "string",
-      "title": "Kind",
-      "description": "Machine-readable evidence kind, e.g. 'code_reference_count'."
+      "$ref": "#/components/schemas/StaleSignal"
      },
      "source": {
       "type": "string",
@@ -1834,10 +2082,14 @@
      "id",
      "kind",
      "source",
-     "description"
+     "description",
+     "direction",
+     "weight",
+     "value",
+     "observed_at"
     ],
     "title": "EvidenceItem",
-    "description": "A single verifiable observation used to justify a conclusion."
+    "description": "A single verifiable observation used to justify a stale assessment."
    },
    "EvidenceKind": {
     "type": "string",
@@ -1865,8 +2117,7 @@
       "title": "Id"
      },
      "kind": {
-      "type": "string",
-      "title": "Kind"
+      "$ref": "#/components/schemas/EvidenceRefKind"
      },
      "summary": {
       "type": "string",
@@ -1881,6 +2132,34 @@
         "type": "null"
        }
       ]
+     },
+     "signal": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/StaleSignal"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "For stale_signal evidence: what it is about."
+     },
+     "direction": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/EvidenceDirection"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "For stale_signal evidence: for or against staleness."
+     },
+     "is_hypothesis": {
+      "type": "boolean",
+      "title": "Is Hypothesis",
+      "description": "For analysis findings that depend on assumptions.",
+      "default": false
      }
     },
     "additionalProperties": false,
@@ -1888,9 +2167,31 @@
     "required": [
      "id",
      "kind",
-     "summary"
+     "summary",
+     "location",
+     "signal",
+     "direction",
+     "is_hypothesis"
     ],
-    "title": "EvidenceRef"
+    "title": "EvidenceRef",
+    "description": "One citable fact of an evidence packet. Structured fields carry what the planner and\nthe LLM need (what kind of fact, which stale signal, for or against); `summary` is prose."
+   },
+   "EvidenceRefKind": {
+    "type": "string",
+    "enum": [
+     "code_reference",
+     "dynamic_reference",
+     "branch",
+     "related_symbol",
+     "related_test",
+     "analysis_finding",
+     "stale_signal",
+     "blocker",
+     "missing_evidence",
+     "patch_edit",
+     "manual_step"
+    ],
+    "title": "EvidenceRefKind"
    },
    "FallbackBehavior": {
     "properties": {
@@ -1947,7 +2248,7 @@
     ],
     "title": "FeatureType"
    },
-   "FileChange": {
+   "FileChange-Input": {
     "properties": {
      "repository": {
       "type": "string",
@@ -1976,7 +2277,7 @@
      },
      "edits": {
       "items": {
-       "$ref": "#/components/schemas/AppliedEdit"
+       "$ref": "#/components/schemas/AppliedEdit-Input"
       },
       "type": "array",
       "title": "Edits"
@@ -1991,6 +2292,54 @@
      "patched_sha256",
      "diff",
      "patched_content"
+    ],
+    "title": "FileChange"
+   },
+   "FileChange-Output": {
+    "properties": {
+     "repository": {
+      "type": "string",
+      "title": "Repository"
+     },
+     "file_path": {
+      "type": "string",
+      "title": "File Path"
+     },
+     "original_sha256": {
+      "type": "string",
+      "title": "Original Sha256"
+     },
+     "patched_sha256": {
+      "type": "string",
+      "title": "Patched Sha256"
+     },
+     "diff": {
+      "type": "string",
+      "title": "Diff",
+      "description": "Unified diff for review."
+     },
+     "patched_content": {
+      "type": "string",
+      "title": "Patched Content"
+     },
+     "edits": {
+      "items": {
+       "$ref": "#/components/schemas/AppliedEdit-Output"
+      },
+      "type": "array",
+      "title": "Edits"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "repository",
+     "file_path",
+     "original_sha256",
+     "patched_sha256",
+     "diff",
+     "patched_content",
+     "edits"
     ],
     "title": "FileChange"
    },
@@ -2066,7 +2415,10 @@
      "id",
      "kind",
      "severity",
-     "message"
+     "message",
+     "reference_ids",
+     "location",
+     "is_hypothesis"
     ],
     "title": "Finding"
    },
@@ -2232,10 +2584,19 @@
     "required": [
      "id",
      "flag_name",
+     "generated_at",
      "repositories",
      "references",
      "usage_patterns",
-     "feature_scope"
+     "branches",
+     "fallbacks",
+     "related_symbols",
+     "related_tests",
+     "feature_scope",
+     "feature_scope_evidence",
+     "findings",
+     "unresolved_dynamic_references",
+     "uncertainties"
     ],
     "title": "FlagAnalysisReport"
    },
@@ -2336,7 +2697,11 @@
      "condition",
      "condition_is_exact",
      "construct_span",
-     "determinable"
+     "enabled_path",
+     "disabled_path",
+     "determinable",
+     "via_alias",
+     "notes"
     ],
     "title": "FlagBranch"
    },
@@ -2468,7 +2833,7 @@
     ],
     "title": "FlagConfiguration"
    },
-   "FlagLifecycle": {
+   "FlagLifecycle-Input": {
     "properties": {
      "flag_id": {
       "type": "string",
@@ -2494,7 +2859,7 @@
      },
      "history": {
       "items": {
-       "$ref": "#/components/schemas/TransitionRecord"
+       "$ref": "#/components/schemas/TransitionRecord-Input"
       },
       "type": "array",
       "title": "History"
@@ -2505,6 +2870,50 @@
     "required": [
      "flag_id",
      "flag_name"
+    ],
+    "title": "FlagLifecycle"
+   },
+   "FlagLifecycle-Output": {
+    "properties": {
+     "flag_id": {
+      "type": "string",
+      "title": "Flag Id"
+     },
+     "flag_name": {
+      "type": "string",
+      "title": "Flag Name"
+     },
+     "state": {
+      "$ref": "#/components/schemas/LifecycleState",
+      "default": "created"
+     },
+     "created_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Created At"
+     },
+     "updated_at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "Updated At"
+     },
+     "history": {
+      "items": {
+       "$ref": "#/components/schemas/TransitionRecord-Output"
+      },
+      "type": "array",
+      "title": "History"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "flag_id",
+     "flag_name",
+     "state",
+     "created_at",
+     "updated_at",
+     "history"
     ],
     "title": "FlagLifecycle"
    },
@@ -2612,13 +3021,16 @@
      "repository",
      "location",
      "flag_name",
+     "trait_key",
      "sdk",
      "api",
      "usage_type",
      "classification",
      "is_dynamic",
      "name_resolution",
+     "argument_expression",
      "confidence",
+     "evidence",
      "context"
     ],
     "title": "FlagReference"
@@ -2657,7 +3069,11 @@
     "additionalProperties": false,
     "type": "object",
     "required": [
-     "flag_name"
+     "flag_name",
+     "confirmed",
+     "potential",
+     "files",
+     "repositories"
     ],
     "title": "FlagSummary"
    },
@@ -2794,7 +3210,11 @@
     "additionalProperties": false,
     "type": "object",
     "required": [
-     "status"
+     "status",
+     "provider",
+     "model",
+     "validation_errors",
+     "error"
     ],
     "title": "LLMUsage"
    },
@@ -2836,7 +3256,7 @@
      },
      "available_evidence": {
       "items": {
-       "$ref": "#/components/schemas/TransitionEvidence"
+       "$ref": "#/components/schemas/TransitionEvidence-Output"
       },
       "type": "array",
       "title": "Available Evidence"
@@ -2869,7 +3289,13 @@
      "flag_name",
      "current_state",
      "suggested_state",
-     "suggestion_confidence"
+     "suggestion_confidence",
+     "is_recommendation",
+     "rationale",
+     "available_evidence",
+     "transitions",
+     "warnings",
+     "evaluated_at"
     ],
     "title": "LifecycleEvaluation"
    },
@@ -2885,9 +3311,10 @@
      "cleanup_in_progress",
      "retired"
     ],
-    "title": "LifecycleState"
+    "title": "LifecycleState",
+    "description": "Declaration order is the lifecycle order (`rank`): a flag normally moves to later states."
    },
-   "ManualStep": {
+   "ManualStep-Input": {
     "properties": {
      "repository": {
       "type": "string",
@@ -2927,11 +3354,51 @@
     ],
     "title": "ManualStep"
    },
+   "ManualStep-Output": {
+    "properties": {
+     "repository": {
+      "type": "string",
+      "title": "Repository"
+     },
+     "file_path": {
+      "type": "string",
+      "title": "File Path"
+     },
+     "line": {
+      "type": "integer",
+      "title": "Line"
+     },
+     "reference_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reference Id"
+     },
+     "reason": {
+      "type": "string",
+      "title": "Reason"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "repository",
+     "file_path",
+     "line",
+     "reference_id",
+     "reason"
+    ],
+    "title": "ManualStep"
+   },
    "MissingEvidence": {
     "properties": {
      "kind": {
-      "type": "string",
-      "title": "Kind"
+      "$ref": "#/components/schemas/StaleSignal"
      },
      "description": {
       "type": "string",
@@ -2939,7 +3406,7 @@
      },
      "blocks": {
       "items": {
-       "type": "string"
+       "$ref": "#/components/schemas/StaleStatus"
       },
       "type": "array",
       "title": "Blocks",
@@ -2950,7 +3417,8 @@
     "type": "object",
     "required": [
      "kind",
-     "description"
+     "description",
+     "blocks"
     ],
     "title": "MissingEvidence"
    },
@@ -3074,6 +3542,7 @@
      "repository",
      "file_path",
      "line",
+     "reference_id",
      "change_kind",
      "description"
     ],
@@ -3100,7 +3569,8 @@
     "type": "object",
     "required": [
      "type",
-     "text"
+     "text",
+     "evidence_ids"
     ],
     "title": "ReasonedStatement"
    },
@@ -3142,11 +3612,6 @@
       ],
       "title": "Enclosing Function"
      },
-     "in_conditional": {
-      "type": "boolean",
-      "title": "In Conditional",
-      "default": false
-     },
      "is_test_file": {
       "type": "boolean",
       "title": "Is Test File",
@@ -3156,7 +3621,9 @@
     "additionalProperties": false,
     "type": "object",
     "required": [
-     "snippet"
+     "snippet",
+     "enclosing_function",
+     "is_test_file"
     ],
     "title": "ReferenceContext"
    },
@@ -3207,7 +3674,10 @@
     "required": [
      "name",
      "kind",
-     "relation"
+     "relation",
+     "defined_at",
+     "exclusively_flag_gated",
+     "other_usages"
     ],
     "title": "RelatedSymbol"
    },
@@ -3281,7 +3751,8 @@
     "additionalProperties": false,
     "type": "object",
     "required": [
-     "overall"
+     "overall",
+     "items"
     ],
     "title": "RiskAssessment"
    },
@@ -3317,7 +3788,9 @@
     "type": "object",
     "required": [
      "level",
-     "description"
+     "description",
+     "evidence_ids",
+     "mitigation"
     ],
     "title": "RiskItem"
    },
@@ -3328,7 +3801,8 @@
      "medium",
      "high"
     ],
-    "title": "RiskLevel"
+    "title": "RiskLevel",
+    "description": "Declaration order is the severity order (`rank`)."
    },
    "ScanResult": {
     "properties": {
@@ -3392,9 +3866,13 @@
     "required": [
      "scan_id",
      "engine_version",
+     "generated_at",
      "repositories",
      "files_scanned",
      "files_with_references",
+     "errors",
+     "references",
+     "trait_reads",
      "summary"
     ],
     "title": "ScanResult"
@@ -3431,6 +3909,13 @@
     },
     "additionalProperties": false,
     "type": "object",
+    "required": [
+     "confirmed",
+     "potential",
+     "dynamic",
+     "trait_reads",
+     "flags"
+    ],
     "title": "ScanSummary"
    },
    "SourceSpan": {
@@ -3498,7 +3983,9 @@
      "line",
      "column",
      "end_line",
-     "end_column"
+     "end_column",
+     "start_byte",
+     "end_byte"
     ],
     "title": "SourceSpan",
     "description": "A location in a repository file. Lines and columns are 1-based."
@@ -3660,9 +4147,17 @@
      "confidence",
      "score",
      "cleanup_direction",
+     "inline_value",
+     "lifecycle_state",
+     "evidence",
+     "missing_evidence",
+     "blockers",
+     "uncertainty",
      "recommended_next_action",
+     "requires_human_decision",
      "policy_id",
-     "policy_version"
+     "policy_version",
+     "evaluated_at"
     ],
     "title": "StaleFlagFinding"
    },
@@ -3717,17 +4212,44 @@
       "type": "array",
       "title": "Long Lived Tags"
      },
-     "weights": {
-      "additionalProperties": {
-       "type": "number"
+     "long_lived_purposes": {
+      "items": {
+       "$ref": "#/components/schemas/FlagPurpose"
       },
-      "type": "object",
-      "title": "Weights"
+      "type": "array",
+      "title": "Long Lived Purposes",
+      "description": "Purposes expected to live indefinitely; never treated as stale by age."
+     },
+     "weights": {
+      "$ref": "#/components/schemas/StaleWeights"
      }
     },
     "additionalProperties": false,
     "type": "object",
     "title": "StalePolicy"
+   },
+   "StaleSignal": {
+    "type": "string",
+    "enum": [
+     "flag_configuration",
+     "flag_age",
+     "long_lived_tag",
+     "production_state",
+     "production_targeting",
+     "environments_agree",
+     "config_stability",
+     "ownership",
+     "owner_confirmation",
+     "archived",
+     "code_scan",
+     "code_reference_count",
+     "dynamic_reference_review",
+     "consumer_coverage",
+     "evaluation_activity",
+     "lifecycle_state"
+    ],
+    "title": "StaleSignal",
+    "description": "What a piece of stale evidence (or missing evidence) is about. The stale detector\nwrites these and the verdict looks them up, so both name signals the same way."
    },
    "StaleStatus": {
     "type": "string",
@@ -3738,7 +4260,97 @@
      "ready_for_cleanup",
      "safe_to_retire"
     ],
-    "title": "StaleStatus"
+    "title": "StaleStatus",
+    "description": "Declaration order is the severity order (`rank`): later members recommend more cleanup.\nBlockers cap a finding at the lowest-ranked status they allow."
+   },
+   "StaleWeights": {
+    "properties": {
+     "age": {
+      "type": "number",
+      "title": "Age",
+      "default": 0.1
+     },
+     "young": {
+      "type": "number",
+      "title": "Young",
+      "default": 0.4
+     },
+     "uniform_production": {
+      "type": "number",
+      "title": "Uniform Production",
+      "default": 0.25
+     },
+     "production_targeting": {
+      "type": "number",
+      "title": "Production Targeting",
+      "description": "Production serves different values (overrides, split).",
+      "default": 0.6
+     },
+     "production_environments_disagree": {
+      "type": "number",
+      "title": "Production Environments Disagree",
+      "default": 0.6
+     },
+     "long_lived_tag": {
+      "type": "number",
+      "title": "Long Lived Tag",
+      "default": 0.6
+     },
+     "owner_long_lived_purpose": {
+      "type": "number",
+      "title": "Owner Long Lived Purpose",
+      "default": 0.6
+     },
+     "owner_still_needed": {
+      "type": "number",
+      "title": "Owner Still Needed",
+      "default": 0.6
+     },
+     "environments_agree": {
+      "type": "number",
+      "title": "Environments Agree",
+      "default": 0.1
+     },
+     "config_stable": {
+      "type": "number",
+      "title": "Config Stable",
+      "default": 0.15
+     },
+     "config_recently_changed": {
+      "type": "number",
+      "title": "Config Recently Changed",
+      "default": 0.35
+     },
+     "owner_not_needed": {
+      "type": "number",
+      "title": "Owner Not Needed",
+      "default": 0.3
+     },
+     "lifecycle_released": {
+      "type": "number",
+      "title": "Lifecycle Released",
+      "default": 0.1
+     },
+     "lifecycle_active": {
+      "type": "number",
+      "title": "Lifecycle Active",
+      "default": 0.3
+     },
+     "evaluated_by_unscanned_consumer": {
+      "type": "number",
+      "title": "Evaluated By Unscanned Consumer",
+      "default": 0.4
+     },
+     "zero_references": {
+      "type": "number",
+      "title": "Zero References",
+      "default": 0.05
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "title": "StaleWeights",
+    "description": "Weight of each stale signal in the net evidence score. One field per signal, so a\nmisspelt or missing weight is a validation error rather than a silent 0."
    },
    "StatementType": {
     "type": "string",
@@ -3785,6 +4397,7 @@
      "check",
      "repository",
      "file_path",
+     "line",
      "message"
     ],
     "title": "StaticFinding"
@@ -3850,11 +4463,16 @@
     "required": [
      "to_state",
      "allowed",
-     "description"
+     "is_rollback",
+     "description",
+     "missing_evidence",
+     "missing_any_of",
+     "missing_approvals",
+     "problems"
     ],
     "title": "TransitionCheck"
    },
-   "TransitionEvidence": {
+   "TransitionEvidence-Input": {
     "properties": {
      "kind": {
       "$ref": "#/components/schemas/EvidenceKind"
@@ -3902,7 +4520,57 @@
     ],
     "title": "TransitionEvidence"
    },
-   "TransitionRecord": {
+   "TransitionEvidence-Output": {
+    "properties": {
+     "kind": {
+      "$ref": "#/components/schemas/EvidenceKind"
+     },
+     "description": {
+      "type": "string",
+      "title": "Description"
+     },
+     "source": {
+      "type": "string",
+      "title": "Source",
+      "description": "'code_scan', 'flagsmith', 'stale_detector', 'verification', 'github', 'owner', 'manual'."
+     },
+     "reference": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reference",
+      "description": "Id/URL of the supporting artifact (scan id, verification id, PR URL...)."
+     },
+     "observed_at": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "date-time"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Observed At"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "kind",
+     "description",
+     "source",
+     "reference",
+     "observed_at"
+    ],
+    "title": "TransitionEvidence"
+   },
+   "TransitionRecord-Input": {
     "properties": {
      "id": {
       "type": "string",
@@ -3933,14 +4601,14 @@
      },
      "evidence": {
       "items": {
-       "$ref": "#/components/schemas/TransitionEvidence"
+       "$ref": "#/components/schemas/TransitionEvidence-Input"
       },
       "type": "array",
       "title": "Evidence"
      },
      "approvals": {
       "items": {
-       "$ref": "#/components/schemas/Approval"
+       "$ref": "#/components/schemas/Approval-Input"
       },
       "type": "array",
       "title": "Approvals"
@@ -3975,10 +4643,87 @@
     ],
     "title": "TransitionRecord"
    },
+   "TransitionRecord-Output": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "title": "Id"
+     },
+     "flag_id": {
+      "type": "string",
+      "title": "Flag Id"
+     },
+     "from_state": {
+      "$ref": "#/components/schemas/LifecycleState"
+     },
+     "to_state": {
+      "$ref": "#/components/schemas/LifecycleState"
+     },
+     "at": {
+      "type": "string",
+      "format": "date-time",
+      "title": "At"
+     },
+     "actor": {
+      "type": "string",
+      "title": "Actor"
+     },
+     "reason": {
+      "type": "string",
+      "title": "Reason"
+     },
+     "evidence": {
+      "items": {
+       "$ref": "#/components/schemas/TransitionEvidence-Output"
+      },
+      "type": "array",
+      "title": "Evidence"
+     },
+     "approvals": {
+      "items": {
+       "$ref": "#/components/schemas/Approval-Output"
+      },
+      "type": "array",
+      "title": "Approvals"
+     },
+     "is_manual_override": {
+      "type": "boolean",
+      "title": "Is Manual Override",
+      "default": false
+     },
+     "override_justification": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Override Justification"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "id",
+     "flag_id",
+     "from_state",
+     "to_state",
+     "at",
+     "actor",
+     "reason",
+     "evidence",
+     "approvals",
+     "is_manual_override",
+     "override_justification"
+    ],
+    "title": "TransitionRecord"
+   },
    "TransitionRequest": {
     "properties": {
      "lifecycle": {
-      "$ref": "#/components/schemas/FlagLifecycle"
+      "$ref": "#/components/schemas/FlagLifecycle-Input"
      },
      "to_state": {
       "$ref": "#/components/schemas/LifecycleState"
@@ -3993,14 +4738,14 @@
      },
      "evidence": {
       "items": {
-       "$ref": "#/components/schemas/TransitionEvidence"
+       "$ref": "#/components/schemas/TransitionEvidence-Input"
       },
       "type": "array",
       "title": "Evidence"
      },
      "approvals": {
       "items": {
-       "$ref": "#/components/schemas/Approval"
+       "$ref": "#/components/schemas/Approval-Input"
       },
       "type": "array",
       "title": "Approvals"
@@ -4043,7 +4788,8 @@
     "type": "object",
     "required": [
      "kind",
-     "description"
+     "description",
+     "reference_ids"
     ],
     "title": "Uncertainty"
    },
@@ -4075,8 +4821,13 @@
     "properties": {
      "kind": {
       "type": "string",
-      "title": "Kind",
-      "description": "'tests', 'static_check', 'rescan' or 'manual_review'."
+      "enum": [
+       "tests",
+       "static_check",
+       "rescan",
+       "manual_review"
+      ],
+      "title": "Kind"
      },
      "description": {
       "type": "string",
@@ -4109,7 +4860,9 @@
     "type": "object",
     "required": [
      "kind",
-     "description"
+     "description",
+     "repository",
+     "target"
     ],
     "title": "VerificationRequirement"
    },
@@ -4185,7 +4938,8 @@
      },
      "ready_for_human_review": {
       "type": "boolean",
-      "title": "Ready For Human Review"
+      "title": "Ready For Human Review",
+      "description": "True exactly when status is 'ready_for_review' (set by the verifier)."
      },
      "unresolved_risks": {
       "items": {
@@ -4208,18 +4962,6 @@
       "type": "array",
       "title": "Actions Not Taken"
      },
-     "workspace_path": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "null"
-       }
-      ],
-      "title": "Workspace Path",
-      "description": "Set only when the isolated workspace was retained."
-     },
      "started_at": {
       "type": "string",
       "format": "date-time",
@@ -4239,8 +4981,19 @@
      "flag_name",
      "files_changed",
      "patch_applied",
+     "apply_errors",
+     "remaining_references",
+     "unresolved_dynamic_references",
+     "static_findings",
+     "test_results",
+     "static_results",
      "status",
-     "ready_for_human_review"
+     "ready_for_human_review",
+     "unresolved_risks",
+     "required_approvals",
+     "actions_not_taken",
+     "started_at",
+     "finished_at"
     ],
     "title": "VerificationResult"
    },
@@ -4264,7 +5017,7 @@
       "title": "Repositories"
      },
      "patch": {
-      "$ref": "#/components/schemas/CleanupPatch"
+      "$ref": "#/components/schemas/CleanupPatch-Input"
      },
      "commands": {
       "items": {

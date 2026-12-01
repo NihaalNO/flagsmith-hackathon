@@ -4,10 +4,10 @@
 - App installed on an organization     -> every member of that GitHub org.
 """
 
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.auth import CurrentUser
+from app.core.context import CurrentUser
 from app.models.base import utc_now
 from app.models.workspace import Workspace, WorkspaceMember
 from app.services.github import GitHubAppClient, GitHubError
@@ -22,10 +22,11 @@ def _has_access(gh: GitHubAppClient, inst: dict, user: CurrentUser) -> bool:
     return user.github_id is not None and str(account["id"]) == user.github_id
 
 
-def discover_workspaces(db: Session, user: CurrentUser, gh: GitHubAppClient) -> tuple[list[Workspace], list[str]]:
-    """Create workspaces for installations, refresh this user's memberships. Returns (workspaces, warnings)."""
+def discover_workspaces(db: Session, user: CurrentUser, gh: GitHubAppClient) -> list[str]:
+    """Create workspaces for installations and refresh this user's memberships (the caller
+    commits). Returns warnings. A membership GitHub can't verify right now is kept as it is,
+    so a GitHub outage never locks people out of their workspace."""
     warnings: list[str] = []
-    mine: list[Workspace] = []
     for inst in gh.list_installations():
         inst_id, account = str(inst["id"]), inst["account"]
         ws = db.scalar(select(Workspace).where(Workspace.installation_id == inst_id))
@@ -35,13 +36,13 @@ def discover_workspaces(db: Session, user: CurrentUser, gh: GitHubAppClient) -> 
                            github_account_type=account.get("type", "User"))
             db.add(ws)
             db.flush()
+        member = db.scalar(select(WorkspaceMember).where(
+            WorkspaceMember.workspace_id == ws.id, WorkspaceMember.user_id == user.id))
         try:
             allowed = _has_access(gh, inst, user)
         except GitHubError as exc:
             warnings.append(f"{account['login']}: could not verify organization membership ({exc})")
-            allowed = False
-        member = db.scalar(select(WorkspaceMember).where(
-            WorkspaceMember.workspace_id == ws.id, WorkspaceMember.user_id == user.id))
+            continue
         if allowed:
             if member is None:
                 owner = account.get("type") != "Organization"
@@ -49,17 +50,20 @@ def discover_workspaces(db: Session, user: CurrentUser, gh: GitHubAppClient) -> 
                                        role="owner" if owner else "member"))
             else:
                 member.verified_at = utc_now()
-            mine.append(ws)
         elif member is not None:
             db.delete(member)  # left the org / lost access -> revoke
-    db.commit()
-    return mine, warnings
+    return warnings
+
+
+def memberships(user: CurrentUser):
+    """(Workspace, role) rows for the user's workspaces, by name."""
+    return (select(Workspace, WorkspaceMember.role).join(WorkspaceMember, WorkspaceMember.workspace_id == Workspace.id)
+            .where(WorkspaceMember.user_id == user.id).order_by(Workspace.name))
 
 
 def resolve_workspace(db: Session, user: CurrentUser, workspace_id: str | None) -> Workspace | None:
     """The workspace for this request: the one asked for, or the user's only one."""
-    stmt = (select(Workspace).join(WorkspaceMember, WorkspaceMember.workspace_id == Workspace.id)
-            .where(WorkspaceMember.user_id == user.id))
+    stmt = memberships(user).with_only_columns(Workspace)
     if workspace_id:
         return db.scalar(stmt.where(Workspace.id == workspace_id))
     rows = db.scalars(stmt.limit(2)).all()

@@ -7,38 +7,18 @@ HTTP server that speaks the OpenAI response format.
 from __future__ import annotations
 
 import json
-import threading
-from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
 from lifecycle_engine.agents.llm import LLMUnavailableError, OpenAICompatibleProvider, provider_from_env
 from lifecycle_engine.agents.planner import CleanupPlanner
 from lifecycle_engine.analyzers.code_intelligence import CodeIntelligence
+from lifecycle_engine.discovery.scanner import CodebaseSnapshot
 from lifecycle_engine.policies.stale_detector import StaleFlagDetector
 from lifecycle_engine.schemas.planning import LLMPlanNarrative, LLMStatus
 
 from tests.builders import NOW, sample_configs
-
-SCHEMA = {"type": "object", "properties": {"a": {"type": "integer"}}, "required": ["a"]}
-
-
-def completion(content, finish="stop", refusal=None):
-    msg = {"role": "assistant", "content": content}
-    if refusal:
-        msg["refusal"] = refusal
-    return json.dumps({"id": "c1", "object": "chat.completion", "choices": [{"index": 0, "message": msg, "finish_reason": finish}]})
-
-
-def fake_post(status=200, text=None, calls=None, exc=None):
-    def post(url, headers, body, timeout):
-        if calls is not None:
-            calls.append({"url": url, "headers": headers, "body": body, "timeout": timeout})
-        if exc:
-            raise exc
-        return status, text if text is not None else completion('{"a": 1}')
-    return post
-
+from tests.fake_openai import SCHEMA, completion, fake_post
 
 def provider(**kw):
     defaults = dict(model="gpt-test", base_url="https://llm.example/v1/", api_key="sk-secret")
@@ -147,70 +127,44 @@ def test_provider_from_env(monkeypatch):
 
 # --- end to end over real HTTP ---------------------------------------------------------
 
-class _FakeOpenAI(BaseHTTPRequestHandler):
-    received: list[dict] = []
-    reply: dict = {}
-
-    def do_POST(self):  # noqa: N802
-        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        _FakeOpenAI.received.append({"path": self.path, "auth": self.headers.get("Authorization"), "body": body})
-        payload = completion(json.dumps(_FakeOpenAI.reply)).encode()
-        self.send_response(200)
-        self.send_header("Content-Type", "application/json")
-        self.send_header("Content-Length", str(len(payload)))
-        self.end_headers()
-        self.wfile.write(payload)
-
-    def log_message(self, *args):
-        pass
-
-
-@pytest.fixture
-def fake_server():
-    server = HTTPServer(("127.0.0.1", 0), _FakeOpenAI)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
-    _FakeOpenAI.received = []
-    yield f"http://127.0.0.1:{server.server_address[1]}/v1"
-    server.shutdown()
-
-
-def test_planner_end_to_end_over_http(fake_server, sample_targets):
+def test_planner_end_to_end_over_http(fake_openai, sample_targets):
     cfg = sample_configs()["legacy_search"]
-    analysis = CodeIntelligence.from_targets(sample_targets).analyze("legacy_search", cfg)
+    analysis = CodeIntelligence(CodebaseSnapshot(sample_targets)).analyze("legacy_search", cfg)
     stale = StaleFlagDetector().evaluate("legacy_search", config=cfg, analysis=analysis, now=NOW)
     ref = analysis.references[0]
-    _FakeOpenAI.reply = {
+    fake_openai.reply = {
         "reasoning_summary": "legacy_search is disabled everywhere; the owner should confirm it can go.",
         "statements": [{"type": "fact", "text": "The flag is checked in search.ts.", "evidence_ids": [ref.id]},
                        {"type": "recommendation", "text": "Ask the search team to confirm.", "evidence_ids": []}],
     }
-    p = OpenAICompatibleProvider(model="gpt-test", base_url=fake_server, api_key="sk-local")
+    p = OpenAICompatibleProvider(model="gpt-test", base_url=fake_openai.url, api_key="sk-local")
     plan = CleanupPlanner(p).plan(analysis=analysis, stale=stale)
 
     assert plan.llm.status == LLMStatus.USED, plan.llm
     assert plan.llm.provider == "openai-compatible" and plan.llm.model == "gpt-test"
     assert plan.reasoning_summary.startswith("legacy_search is disabled")
-    [req] = _FakeOpenAI.received
+    [req] = fake_openai.received
     assert req["path"] == "/v1/chat/completions" and req["auth"] == "Bearer sk-local"
     assert req["body"]["response_format"]["json_schema"]["schema"] == LLMPlanNarrative.model_json_schema()
+    assert req["body"]["response_format"]["json_schema"]["name"] == "LLMPlanNarrative"  # named after the requested schema
     assert "Evidence packet" in req["body"]["messages"][1]["content"]
 
 
-def test_invented_facts_from_the_server_are_still_rejected(fake_server, sample_targets):
+def test_invented_facts_from_the_server_are_still_rejected(fake_openai, sample_targets):
     cfg = sample_configs()["legacy_search"]
-    analysis = CodeIntelligence.from_targets(sample_targets).analyze("legacy_search", cfg)
+    analysis = CodeIntelligence(CodebaseSnapshot(sample_targets)).analyze("legacy_search", cfg)
     stale = StaleFlagDetector().evaluate("legacy_search", config=cfg, analysis=analysis, now=NOW)
-    _FakeOpenAI.reply = {"reasoning_summary": "Delete src/payments/old.ts; it is safe to delete.", "statements": []}
-    plan = CleanupPlanner(OpenAICompatibleProvider(model="m", base_url=fake_server)).plan(analysis=analysis, stale=stale)
+    fake_openai.reply = {"reasoning_summary": "Delete src/payments/old.ts; it is safe to delete.", "statements": []}
+    plan = CleanupPlanner(OpenAICompatibleProvider(model="m", base_url=fake_openai.url)).plan(analysis=analysis, stale=stale)
     assert plan.llm.status == LLMStatus.REJECTED_INVALID_OUTPUT
 
 
 def test_unreachable_server_falls_back_to_deterministic_plan(sample_targets):
     cfg = sample_configs()["legacy_search"]
-    analysis = CodeIntelligence.from_targets(sample_targets).analyze("legacy_search", cfg)
+    analysis = CodeIntelligence(CodebaseSnapshot(sample_targets)).analyze("legacy_search", cfg)
     stale = StaleFlagDetector().evaluate("legacy_search", config=cfg, analysis=analysis, now=NOW)
-    p = OpenAICompatibleProvider(model="m", base_url="http://127.0.0.1:9/v1", timeout_s=3)  # discard port
+    p = OpenAICompatibleProvider(model="m", base_url="http://llm.invalid/v1",
+                                 post=fake_post(exc=ConnectionRefusedError("connection refused")))
     plan = CleanupPlanner(p).plan(analysis=analysis, stale=stale)
     assert plan.llm.status == LLMStatus.UNAVAILABLE and "could not reach" in plan.llm.error
     assert plan.statements

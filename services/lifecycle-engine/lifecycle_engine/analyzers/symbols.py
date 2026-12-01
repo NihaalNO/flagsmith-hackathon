@@ -7,10 +7,10 @@ from dataclasses import dataclass, field
 from tree_sitter import Node
 
 from ..discovery import ast_utils as A
-from ..discovery.ecmascript import ModuleInfo, is_test_file
+from ..discovery.languages import JSX_EXTENSIONS
+from ..discovery.model import ModuleInfo, is_test_file, span_for
 from ..discovery.scanner import CodebaseSnapshot
 from ..schemas.common import SourceSpan
-from .spans import span_for
 
 _NON_USAGE_PARENTS = {"import_specifier", "import_clause", "namespace_import", "export_specifier"}
 
@@ -50,7 +50,7 @@ class SymbolIndex:
 
     def _collect(self, m: ModuleInfo) -> None:
         src = m.src
-        is_jsx = m.path.endswith((".tsx", ".jsx"))
+        is_jsx = m.path.endswith(JSX_EXTENSIONS)
         def_names: set[int] = set()
         for top in m.root.named_children:
             decl = top.child_by_field_name("declaration") if top.type == "export_statement" else top
@@ -79,8 +79,8 @@ class SymbolIndex:
                         self.definitions.setdefault(name, []).append(SymbolDef(name, kind, m, d))
                         def_names.add(n.start_byte)
         test = is_test_file(m.path)
-        for n in A.walk(m.root):
-            if n.type not in ("identifier", "property_identifier") or n.start_byte in def_names:
+        for n in A.identifiers(m.root, ("identifier", "property_identifier"), outside_imports=True):
+            if n.start_byte in def_names:
                 continue
             if n.type == "property_identifier":
                 p = n.parent
@@ -88,8 +88,6 @@ class SymbolIndex:
                 if p is None or p.type != "member_expression" or A.text(p.child_by_field_name("object"), src) != "this":
                     continue
             if n.parent is not None and n.parent.type in _NON_USAGE_PARENTS:
-                continue
-            if any(a.type == "import_statement" for a in A.ancestors(n)):
                 continue
             self.usages.setdefault(A.text(n, src), []).append(Usage(m.repository, m.path, n.start_byte, n.end_byte, test))
 

@@ -3,13 +3,19 @@
 from __future__ import annotations
 
 import re
+from typing import TypeVar
 
 from pydantic import ValidationError
 
-from ..schemas.planning import LLMPlanNarrative, StatementType
-from ..schemas.stale import StaleStatus
+from ..discovery.languages import SOURCE_EXTENSIONS
+from ..schemas.planning import EvidenceRef, LLMNarrative, StatementType
+from ..schemas.stale import StaleSignal, StaleStatus
 
-FILE_RE = re.compile(r"(?<![\w@])((?:[\w.-]+/)*[\w.-]+\.(?:tsx?|jsx?|mjs|cjs|mts|cts|py|json|ya?ml))(?::(\d+))?")
+N = TypeVar("N", bound=LLMNarrative)
+
+# File-like mentions: the engine's source extensions plus common config/other-language files.
+_EXTENSIONS = "|".join(sorted((e.removeprefix(".") for e in SOURCE_EXTENSIONS), key=lambda e: (-len(e), e)) + ["py", "json", "ya?ml"])
+FILE_RE = re.compile(rf"(?<![\w@])((?:[\w.-]+/)*[\w.-]+\.(?:{_EXTENSIONS}))(?::(\d+))?")
 SAFETY_CLAIM_RE = re.compile(r"\b(safe(?:ly)?|guaranteed|certain(?:ly)?)\s+(?:to\s+)?(delete|remove|retire|archive)\b", re.I)
 TEST_CLAIM_RE = re.compile(r"\btests?\s+(?:have\s+|has\s+|all\s+)?(pass(?:ed|es)?|succeed(?:ed|s)?|green)\b", re.I)
 STATE_CLAIM_RE = re.compile(r"\b(?:flag\s+)?(?:is|was|has been|is now)\s+(retired|archived|merged)\b", re.I)
@@ -29,20 +35,25 @@ def _affirmative(pattern: re.Pattern, text: str) -> re.Match | None:
     return None
 
 
-def _texts(n: LLMPlanNarrative) -> list[str]:
-    out = [n.reasoning_summary, *(s.text for s in n.statements), *(r.description for r in n.risks),
-           *(r.mitigation or "" for r in n.risks)]
-    if n.patch_rationale:
+def _texts(n: LLMNarrative) -> list[str]:
+    risks = getattr(n, "risks", [])
+    out = [n.reasoning_summary, *(s.text for s in n.statements), *(r.description for r in risks),
+           *(r.mitigation or "" for r in risks)]
+    if getattr(n, "patch_rationale", None):
         out.append(n.patch_rationale)
     return out
 
 
-def validate_narrative(raw: dict, *, evidence_ids: set[str], locations: dict[str, set[int]],
-                       stale_status: StaleStatus, archived: bool = False) -> tuple[LLMPlanNarrative | None, list[str]]:
+def validate_narrative(raw: dict, model: type[N], *, evidence: list[EvidenceRef], locations: dict[str, set[int]],
+                       stale_status: StaleStatus) -> tuple[N | None, list[str]]:
+    """Parse `raw` as `model` and check it against the evidence packet; any violation rejects it."""
     try:
-        n = LLMPlanNarrative.model_validate(raw)
+        n = model.model_validate(raw)
     except ValidationError as exc:
         return None, [f"schema: {e['loc']}: {e['msg']}" for e in exc.errors()]
+    evidence_ids = {e.id for e in evidence}
+    # Saying the flag is archived is a fact only when the evidence shows it.
+    archived = any(e.signal == StaleSignal.ARCHIVED for e in evidence)
     errors: list[str] = []
     for i, s in enumerate(n.statements):
         unknown = [e for e in s.evidence_ids if e not in evidence_ids]
@@ -50,7 +61,7 @@ def validate_narrative(raw: dict, *, evidence_ids: set[str], locations: dict[str
             errors.append(f"statement {i} cites unknown evidence ids {unknown}")
         if s.type == StatementType.FACT and not s.evidence_ids:
             errors.append(f"statement {i} is labelled a fact but cites no evidence")
-    for i, r in enumerate(n.risks):
+    for i, r in enumerate(getattr(n, "risks", [])):
         unknown = [e for e in r.evidence_ids if e not in evidence_ids]
         if unknown:
             errors.append(f"risk {i} cites unknown evidence ids {unknown}")

@@ -2,24 +2,10 @@ from __future__ import annotations
 
 from tree_sitter import Node
 
-from ..discovery import ast_utils as A
-from ..discovery.ecmascript import ModuleInfo
+from ..discovery.model import ModuleInfo, span_for
 from ..schemas.common import SourceSpan
 
-
-def span_for(node: Node, m: ModuleInfo) -> SourceSpan:
-    sr, sc = node.start_point
-    er, ec = node.end_point
-    return SourceSpan(
-        repository=m.repository,
-        file_path=m.path,
-        line=sr + 1,
-        column=A.char_column(m.src, sr, sc),
-        end_line=er + 1,
-        end_column=A.char_column(m.src, er, ec),
-        start_byte=node.start_byte,
-        end_byte=node.end_byte,
-    )
+__all__ = ["contains", "excerpt", "span_between", "span_for"]
 
 
 def span_between(first: Node, last: Node, m: ModuleInfo) -> SourceSpan:

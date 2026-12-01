@@ -50,23 +50,20 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     setWsId(pick?.id ?? null);
   }, []);
 
-  const refreshWorkspaces = useCallback(async () => {
-    try {
-      applyList(await api<WorkspaceList>("/api/workspaces"));
-    } catch (e) {
-      setListError((e as Error).message);
-    }
-  }, [applyList]);
+  /** Fetch the user's workspaces and apply them, unless `stillWanted()` says the answer is stale. */
+  const loadWorkspaces = useCallback((stillWanted: () => boolean = () => true) =>
+    api<WorkspaceList>("/api/workspaces")
+      .then((l) => { if (stillWanted()) applyList(l); })
+      .catch((e: Error) => { if (stillWanted()) setListError(e.message); }), [applyList]);
+  const refreshWorkspaces = useCallback(() => loadWorkspaces(), [loadWorkspaces]);
 
   const userId = session?.user.id;
   useEffect(() => {
     if (!userId) return;
-    let cancelled = false;
-    api<WorkspaceList>("/api/workspaces")
-      .then((l) => { if (!cancelled) applyList(l); })
-      .catch((e: Error) => { if (!cancelled) setListError(e.message); });
-    return () => { cancelled = true; };
-  }, [userId, applyList]);
+    let wanted = true;
+    void loadWorkspaces(() => wanted);
+    return () => { wanted = false; };
+  }, [userId, loadWorkspaces]);
 
   const chooseWorkspace = (id: string) => {
     setWorkspaceId(id);

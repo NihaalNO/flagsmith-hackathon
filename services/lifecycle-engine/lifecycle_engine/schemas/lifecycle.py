@@ -12,6 +12,8 @@ from .common import EngineModel, utcnow
 
 
 class LifecycleState(str, Enum):
+    """Declaration order is the lifecycle order (`rank`): a flag normally moves to later states."""
+
     CREATED = "created"
     IN_DEVELOPMENT = "in_development"
     TESTING = "testing"
@@ -20,6 +22,10 @@ class LifecycleState(str, Enum):
     READY_FOR_CLEANUP = "ready_for_cleanup"
     CLEANUP_IN_PROGRESS = "cleanup_in_progress"
     RETIRED = "retired"
+
+    @property
+    def rank(self) -> int:
+        return list(LifecycleState).index(self)
 
 
 class EvidenceKind(str, Enum):

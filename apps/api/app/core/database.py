@@ -1,5 +1,3 @@
-import os
-
 from sqlalchemy import create_engine
 from sqlalchemy.pool import NullPool
 from sqlalchemy.orm import DeclarativeBase, sessionmaker
@@ -11,7 +9,7 @@ from app.core.config import settings
 # Supabase pooler's client limit, so open a connection per request there instead.
 _pool_args = (
     {"poolclass": NullPool}
-    if os.environ.get("VERCEL")
+    if settings.vercel
     else {"pool_pre_ping": True, "pool_recycle": 300}  # cloud poolers close idle conns
 )
 

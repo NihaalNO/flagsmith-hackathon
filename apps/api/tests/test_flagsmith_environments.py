@@ -1,19 +1,11 @@
 """Flagsmith sync of per-environment state + feature metadata, and its use by the lifecycle engine."""
 
-import importlib.util
 from datetime import datetime, timedelta, timezone
 
 import httpx
 import pytest
 
-from app.main import app
-from app.models.integration import Integration
-from app.services.flagsmith import FlagsmithClient, get_flagsmith_client_factory
-from tests.test_analysis import add_repo, use_github, FakeGitHub
-from tests.test_flagsmith import GOOD_KEY
-
-needs_engine = pytest.mark.skipif(importlib.util.find_spec("lifecycle_engine") is None,
-                                  reason="lifecycle engine not installed (pip install -r requirements-engine.txt)")
+from tests.fakes import GOOD_KEY, TS_FILES, FakeGitHub, add_flagsmith, add_repo, use_flagsmith, use_github
 
 OLD = (datetime.now(timezone.utc) - timedelta(days=300)).isoformat().replace("+00:00", "Z")
 STABLE = (datetime.now(timezone.utc) - timedelta(days=120)).isoformat().replace("+00:00", "Z")
@@ -90,17 +82,8 @@ class RichFlagsmith:
 
 @pytest.fixture()
 def rich(client):
-    fake = RichFlagsmith()
-
-    def factory(integration: Integration) -> FlagsmithClient:
-        from app.core.security import decrypt_secret
-        return FlagsmithClient(decrypt_secret(integration.encrypted_secret), transport=httpx.MockTransport(fake.handler))
-
-    app.dependency_overrides[get_flagsmith_client_factory] = lambda: factory
-    integ = client.post("/api/integrations", json={
-        "provider": "flagsmith", "name": "Flagsmith", "api_token": GOOD_KEY,
-        "config": {"project_id": 5, "environment_key": "env-prod"}}).json()
-    return client, fake, integ
+    fake = use_flagsmith(RichFlagsmith())
+    return client, fake, add_flagsmith(client, project_id=5, environment_key="env-prod")
 
 
 def sync(client, integ):
@@ -163,19 +146,6 @@ def test_missing_permissions_are_warnings_not_failures(rich):
     assert any("'Locked' skipped" in w for w in result["warnings"])
 
 
-def test_metadata_is_stored(rich):
-    client, _, integ = rich
-    sync(client, integ)
-    from app.models.flag import Flag
-    from tests.conftest import TestingSession
-    with TestingSession() as db:
-        f = {x.name: x for x in db.query(Flag).all()}
-        assert f["new_checkout"].flagsmith_tags == ["release"] and f["new_checkout"].flagsmith_owner_ids == [42]
-        assert f["button_copy"].flagsmith_type == "MULTIVARIATE" and f["button_copy"].flagsmith_tags == ["experiment"]
-        assert f["new_checkout"].flagsmith_created_at.date().isoformat() == OLD[:10]
-        assert f["new_checkout"].is_archived_in_flagsmith is False
-
-
 # --- lifecycle engine uses the synced data -------------------------------------------------
 
 def analyze(client, flag_id):
@@ -184,12 +154,11 @@ def analyze(client, flag_id):
     return r.json()
 
 
-@needs_engine
 def test_engine_sees_production_state_and_targeting(rich):
     client, _, integ = rich
     sync(client, integ)
     add_repo()
-    use_github(FakeGitHub())
+    use_github(FakeGitHub(files=TS_FILES))
     flags = flags_by_name(client)
 
     checkout = analyze(client, flags["new_checkout"]["id"])
@@ -213,13 +182,12 @@ def test_engine_sees_production_state_and_targeting(rich):
     assert split["stale_status"] == "not_stale"                         # 50/50 multivariate split
 
 
-@needs_engine
 def test_without_a_production_environment_the_engine_says_so(rich, monkeypatch):
     from app.core.config import settings
     client, _, integ = rich
     sync(client, integ)
     add_repo()
-    use_github(FakeGitHub())
+    use_github(FakeGitHub(files=TS_FILES))
     monkeypatch.setattr(settings, "production_environment_names", "live")
     body = analyze(client, flags_by_name(client)["new_checkout"]["id"])
     assert body["stale_status"] == "insufficient_evidence"

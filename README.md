@@ -108,15 +108,15 @@ Principles the engine follows:
 │   │   │   ├── schemas/           Pydantic request/response models
 │   │   │   └── services/          Flagsmith client & sync, GitHub App client, code scan, engine bridge, audit
 │   │   ├── alembic/               database migrations
-│   │   ├── scripts/vendor-engine.sh   copies the engine into the API bundle for Vercel
+│   │   ├── scripts/               vendor-engine.sh (engine into the Vercel bundle), export_openapi.py
 │   │   ├── tests/                 pytest (in-memory SQLite)
 │   │   ├── requirements.txt       runtime dependencies (used by Vercel)
 │   │   └── requirements-engine.txt    + the engine, editable (local development and CI)
 │   └── web/                       Next.js 16 + React 19 + Tailwind + shadcn/ui (Node 24)
 │       └── src/
-│           ├── app/(app)/         pages: board (/), experiments, repositories, connections, activity
-│           ├── components/seshat/ app components (board strips, flag drawer, AI analysis, ...)
-│           └── lib/               API client and types, Supabase client, lifecycle helpers
+│           ├── app/(app)/         pages: board (/, its parts in _board/), experiments, repositories, connections, activity
+│           ├── components/seshat/ shared app components (shell, sign-in gates, data hooks, page parts)
+│           └── lib/               API client, generated API types (api-schema.ts), formatting and status helpers
 ├── services/
 │   └── lifecycle-engine/          intelligence engine (Python ≥ 3.11)
 │       ├── lifecycle_engine/      discovery, analyzers, state_machine, policies, agents, cleanup, experiments, schemas
@@ -445,7 +445,7 @@ vercel deploy --prod
 | **Scans find no flags** although they exist in Flagsmith | The repository is linked to the wrong (often new, empty) Flagsmith project. Choose the right project in the Repositories page's **Flagsmith project** column. |
 | **API won't start**: validation error for a setting | A required variable is missing in `.env` (`DATABASE_URL`, `SUPABASE_URL`, `ENCRYPTION_KEY`). Blank optional values are fine. |
 | **Sign-in redirects to the wrong place** or fails locally | Add your local URL (e.g. `http://localhost:3000`) to Supabase's redirect allow-list. |
-| **Analysis returns 503** | Either the engine isn't installed (`pip install -r requirements-engine.txt`), or the LLM provider is misconfigured; the message names the missing variable. Send `{"use_llm": false}` to analyze without AI. |
+| **Analysis returns 503** | The LLM provider is misconfigured; the message names the missing variable. Send `{"use_llm": false}` to analyze without AI. |
 | **AI explanation says "unavailable" or "rejected"** | The provider failed (rate limit, key, network) or its text cited something not in the evidence. The labels are still valid; a plain summary is shown instead. |
 | **Experiment events return 401 / 409** | 401: wrong or missing `X-Experiment-Key`, or unknown experiment. 409: the experiment isn't running. |
 | **Experiment says "Results not trustworthy"** | Sample-ratio mismatch: traffic doesn't match the planned split (assignment bug, bots, or events lost for one variant). Find the cause before reading the results. |

@@ -7,14 +7,20 @@ the code it would go. Nothing is created here; the launch route does that after 
 picks the proposals.
 """
 
-import io
 import re
-import tarfile
 
-from app.services.code_scan import MAX_FILE_BYTES, _wanted
+from app.models.experiment import CONTROL_KEY
+from app.schemas.experiment import (
+    FLAG_NAME_PATTERN,
+    KEY_PATTERN,
+    MAX_PROPOSAL_FILES,
+    MAX_PROPOSAL_VARIANTS,
+    MAX_PROPOSALS,
+)
+from app.services.code_scan import iter_text_files
 
-FLAG_NAME = re.compile(r"^[a-z][a-z0-9_]{2,59}$")
-KEY = re.compile(r"^[A-Za-z0-9_.\-]{1,100}$")
+FLAG_NAME = re.compile(FLAG_NAME_PATTERN)
+KEY = re.compile(KEY_PATTERN)
 
 DIGEST_BUDGET = 18_000      # characters of file content sent to the LLM (Groq's free tier limits tokens/minute)
 PER_FILE = 1_800
@@ -25,8 +31,6 @@ MANIFESTS = ("readme.md", "package.json", "pyproject.toml", "requirements.txt")
 UI_HINTS = ("page", "pages/", "app/", "routes/", "views/", "components/", "templates/", "screens/", "landing", "home", "index")
 CONVERSION_WORDS = ("checkout", "signup", "sign-up", "register", "pricing", "plan", "cart", "subscribe", "onboard",
                     "cta", "button", "hero", "trial", "upgrade", "purchase", "buy", "download", "search", "form")
-
-MAX_PROPOSALS = 3
 
 PROPOSAL_SCHEMA = {
     "type": "object",
@@ -81,21 +85,7 @@ def _score(path: str) -> int:
 
 def repo_digest(tarball: bytes) -> tuple[str, list[str]]:
     """(digest text, every path in the repo) for the LLM prompt."""
-    files: dict[str, str] = {}
-    with tarfile.open(fileobj=io.BytesIO(tarball), mode="r:gz") as tar:
-        for m in tar.getmembers():
-            if not m.isfile() or m.size > MAX_FILE_BYTES:
-                continue
-            path = m.name.split("/", 1)[1] if "/" in m.name else m.name  # strip GitHub's top folder
-            if not path or not _wanted(path):
-                continue
-            fh = tar.extractfile(m)
-            if fh is None:
-                continue
-            try:
-                files[path] = fh.read().decode("utf-8")
-            except UnicodeDecodeError:
-                continue
+    files = dict(iter_text_files(tarball))
     paths = sorted(files)
     tree = "\n".join(paths[:MAX_TREE_PATHS]) + (f"\n... {len(paths) - MAX_TREE_PATHS} more" if len(paths) > MAX_TREE_PATHS else "")
     parts, used = [], 0
@@ -128,9 +118,9 @@ def clean_proposals(raw: dict, paths: list[str], taken_names: set[str]) -> list[
             name = _snake(str(p["flag_name"]))
             if not FLAG_NAME.match(name) or name in names:
                 continue
-            control = {"key": "control", "value": str(p["control"]["value"])[:200],
+            control = {"key": CONTROL_KEY, "value": str(p["control"]["value"])[:200],
                        "description": str(p["control"].get("description", ""))[:500]}
-            variants, seen_keys, seen_values = [], {"control"}, {control["value"]}
+            variants, seen_keys, seen_values = [], {CONTROL_KEY}, {control["value"]}
             for v in p.get("variants") or []:
                 key = _snake(str(v.get("key") or v.get("value") or "variant"), 40)
                 value = str(v.get("value", ""))[:200]
@@ -148,9 +138,9 @@ def clean_proposals(raw: dict, paths: list[str], taken_names: set[str]) -> list[
                 "hypothesis": str(p.get("hypothesis") or "")[:2000],
                 "primary_metric": metric,
                 "control": control,
-                "variants": variants[:3],
+                "variants": variants[:MAX_PROPOSAL_VARIANTS],
                 # Only paths that exist: the model must not send people to invented files.
-                "files": [f for f in (p.get("files") or []) if f in known][:5],
+                "files": [f for f in (p.get("files") or []) if f in known][:MAX_PROPOSAL_FILES],
                 "rationale": str(p.get("rationale") or "")[:1000],
             })
             names.add(name)

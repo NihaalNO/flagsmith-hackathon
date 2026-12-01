@@ -3,10 +3,14 @@ from __future__ import annotations
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
 from lifecycle_engine.agents.llm import MockLLMProvider
-from lifecycle_engine.api.router import create_router
+from lifecycle_engine.api.router import add_error_handlers, create_router
+from lifecycle_engine.api.errors import to_error
 from lifecycle_engine.api.service import EngineService, EngineSettings
+from lifecycle_engine.schemas.common import ErrorResponse
+from lifecycle_engine.schemas.stale import StaleStatus
 
 from tests.builders import NOW, sample_configs
 from tests.conftest import CHECKOUT, PRICING, SAMPLES
@@ -19,6 +23,7 @@ def client():
     app = FastAPI()
     svc = EngineService(EngineSettings(allowed_roots=[SAMPLES]), llm=MockLLMProvider())
     app.include_router(create_router(svc), prefix="/api/v1/engine")
+    add_error_handlers(app)
     return TestClient(app)
 
 
@@ -48,6 +53,9 @@ def test_stale_detect_sorted(client):
     body = r.json()
     assert body["counts"]["not_stale"] >= 3
     assert all(f["requires_human_decision"] for f in body["findings"])
+    # most advanced status first, then the most confident, then by name
+    keys = [(-list(StaleStatus).index(StaleStatus(f["status"])), -f["confidence"], f["flag_name"]) for f in body["findings"]]
+    assert keys == sorted(keys) and len({f["status"] for f in body["findings"]}) > 1
 
 
 def test_cleanup_plan_and_patch(client):
@@ -89,3 +97,30 @@ def test_request_commands_rejected_by_default(client):
 def test_validation_errors_are_structured(client):
     r = client.post("/api/v1/engine/discover", json={"repositories": []})
     assert r.status_code == 422
+    error = ErrorResponse.model_validate(r.json()).error
+    assert error.code == "validation_error" and error.details["errors"][0]["loc"][-1] == "repositories"
+
+
+def test_misspelt_policy_weight_is_rejected(client):
+    r = client.post("/api/v1/engine/stale/detect", json={"repositories": REPOS, "configurations": [],
+                                                        "policy": {"weights": {"agee": 0.1}}})
+    assert r.status_code == 422 and ErrorResponse.model_validate(r.json()).error.code == "validation_error"
+
+
+def test_validation_error_raised_inside_the_engine_maps_to_422():
+    with pytest.raises(ValidationError) as exc:
+        ErrorResponse.model_validate({"error": {}})
+    status, body = to_error(exc.value)
+    assert status == 422 and body.error.code == "validation_error" and body.error.details["errors"]
+
+
+def test_unexpected_errors_are_logged_and_answered_in_shared_format(caplog):
+    class Broken(EngineService):
+        def discover(self, req):
+            raise RuntimeError("bug")
+
+    app = FastAPI()
+    app.include_router(create_router(Broken(EngineSettings(allowed_roots=[SAMPLES]))))
+    r = TestClient(app).post("/discover", json={"repositories": REPOS})
+    assert r.status_code == 500 and ErrorResponse.model_validate(r.json()).error.code == "internal_error"
+    assert any(rec.exc_info and "bug" in str(rec.exc_info[1]) for rec in caplog.records)

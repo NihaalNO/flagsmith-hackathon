@@ -30,9 +30,16 @@ class VerdictReason(EngineModel):
     evidence_ids: list[str] = Field(default_factory=list)
 
 
+class ExperimentStatus(str, Enum):
+    DRAFT = "draft"
+    RUNNING = "running"
+    STOPPED = "stopped"
+    CONCLUDED = "concluded"
+
+
 class ExperimentStatusInput(EngineModel):
     name: str
-    status: str = Field(description="draft | running | stopped | concluded")
+    status: ExperimentStatus
     decision: str | None = None
 
 

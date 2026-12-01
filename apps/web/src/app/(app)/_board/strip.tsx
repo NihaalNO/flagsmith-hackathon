@@ -2,7 +2,7 @@
 
 import type { Flag, FlagVerdictSummary } from "@/lib/api";
 import { stage } from "@/lib/lifecycle";
-import { activityLabel, usefulnessLabel, VerdictTags } from "./verdict";
+import { VerdictTags, verdictText } from "./verdict";
 
 /**
  * A flag on the board. One step off its column, a hairline, no shadow at rest; it lifts 2px on
@@ -10,9 +10,7 @@ import { activityLabel, usefulnessLabel, VerdictTags } from "./verdict";
  * accent is the "On" dot.
  */
 export function Strip({ flag, onOpen, verdict }: { flag: Flag; onOpen: () => void; verdict?: FlagVerdictSummary }) {
-  const s = stage(flag.lifecycle_status);
-  const v = verdict?.activity && verdict.usefulness
-    ? `, ${activityLabel(verdict.activity)}, ${usefulnessLabel(verdict.usefulness)}` : "";
+  const v = verdict ? verdictText(verdict.activity, verdict.usefulness) : "";
   const meta = [flag.owner ?? "No owner", flag.project_name ?? "Local only"].join(" · ");
   return (
     <button
@@ -21,7 +19,7 @@ export function Strip({ flag, onOpen, verdict }: { flag: Flag; onOpen: () => voi
                  transition-[translate,background-color,border-color] duration-150 ease-out
                  hover:-translate-y-0.5 hover:border-[var(--strip-line-hover)] hover:bg-[var(--strip-hover)]
                  active:translate-y-0 motion-reduce:hover:translate-y-0"
-      aria-label={`${flag.name}, ${s.label}${flag.enabled ? ", on" : ", off"}${v}`}
+      aria-label={`${flag.name}, ${stage(flag.lifecycle_status).label}${flag.enabled ? ", on" : ", off"}${v ? `, ${v}` : ""}`}
     >
       <span className="flex items-baseline justify-between gap-3">
         <span className="min-w-0 truncate font-mono text-[13px] font-medium">{flag.name}</span>

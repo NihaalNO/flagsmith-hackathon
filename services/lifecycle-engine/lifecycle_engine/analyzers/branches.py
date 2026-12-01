@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from tree_sitter import Node
 
 from ..discovery import ast_utils as A
-from ..discovery.ecmascript import ModuleInfo
+from ..discovery.model import ModuleInfo
 from ..schemas.analysis import (
     BranchKind,
     CodePath,
@@ -17,11 +17,8 @@ from ..schemas.analysis import (
     Polarity,
 )
 from ..schemas.common import stable_id
-from ..schemas.discovery import FlagReference, UsageType
+from ..schemas.discovery import FlagReference
 from .spans import excerpt, span_between, span_for
-
-EXIT_STATEMENTS = {"return_statement", "throw_statement", "continue_statement", "break_statement"}
-
 
 @dataclass
 class Climb:
@@ -37,7 +34,7 @@ def climb(node: Node, src: bytes) -> Climb:
         if p is None:
             break
         t = p.type
-        if t in ("parenthesized_expression", "await_expression", "non_null_expression", "as_expression"):
+        if t in A.VALUE_WRAPPERS:
             expr = p
             continue
         if t == "unary_expression" and A.text(p.child_by_field_name("operator"), src) == "!":
@@ -63,15 +60,9 @@ def climb(node: Node, src: bytes) -> Climb:
     return Climb(expr, positive, ops)
 
 
-def _block_interior(node: Node) -> list[Node]:
-    if node.type == "statement_block":
-        return [c for c in node.named_children if c.type != "comment"]
-    return [node]
-
-
 def code_path(node: Node, m: ModuleInfo, description: str) -> CodePath:
     src = m.src
-    stmts = _block_interior(node)
+    stmts = A.block_statements(node)
     if stmts and node.type == "statement_block":
         span = span_between(stmts[0], stmts[-1], m)
     else:
@@ -120,11 +111,6 @@ def _rest_of_block(if_node: Node, m: ModuleInfo) -> CodePath | None:
                     rendered_components=sorted(components), description="statements after the guard clause")
 
 
-def _is_guard(consequence: Node) -> bool:
-    stmts = _block_interior(consequence)
-    return len(stmts) == 1 and stmts[0].type in EXIT_STATEMENTS
-
-
 def _make_branch(ref: FlagReference, kind: BranchKind, c: Climb, construct: Node, m: ModuleInfo,
                  enabled: CodePath | None, disabled: CodePath | None, determinable: bool,
                  notes: list[str], alias: str | None) -> FlagBranch:
@@ -165,7 +151,7 @@ def analyze_boolean_use(ref: FlagReference, node: Node, m: ModuleInfo, alias: st
         if alt_clause is not None:
             alt = alt_clause.named_children[0] if alt_clause.type == "else_clause" and alt_clause.named_children else alt_clause
         if not c.ops:
-            if alt is None and _is_guard(cons):
+            if alt is None and A.is_guard_body(cons):
                 true_path = code_path(cons, m, "early exit taken when the condition is true")
                 rest = _rest_of_block(container, m)
                 enabled, disabled = (true_path, rest) if c.positive else (rest, true_path)
@@ -225,7 +211,7 @@ def analyze_boolean_use(ref: FlagReference, node: Node, m: ModuleInfo, alias: st
         if name_node is not None and name_node.type == "identifier":
             name = A.text(name_node, src)
             scope = A.enclosing_function(container) or m.root
-            uses = [n for n in A.walk(scope) if n.type == "identifier" and A.text(n, src) == name and n != name_node]
+            uses = [n for n in A.identifiers(scope) if A.text(n, src) == name and n != name_node]
             for u in uses:
                 analyze_boolean_use(ref, u, m, alias=name if c.positive else f"!{name}", out=out)
             if not uses:
@@ -293,5 +279,3 @@ def analyze_fallback(ref: FlagReference, node: Node, m: ModuleInfo) -> list[Fall
                                                     default_expression=A.text(r, src), location=span_for(r, m)))
     return out
 
-
-BOOLEAN_USAGES = {UsageType.BOOLEAN_EVALUATION}

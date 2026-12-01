@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from ..errors import EngineError
 from ..schemas.common import stable_id, utcnow
 from ..schemas.lifecycle import (
     Approval,
@@ -23,24 +24,20 @@ from ..schemas.lifecycle import (
 )
 
 
-class LifecycleError(Exception):
+class LifecycleError(EngineError):
     code = "lifecycle_error"
-
-    def __init__(self, message: str, **details):
-        super().__init__(message)
-        self.details = details
 
 
 class InvalidTransitionError(LifecycleError):
-    code = "invalid_transition"
+    code, http_status = "invalid_transition", 409
 
 
 class TransitionRequirementsError(LifecycleError):
-    code = "transition_requirements_not_met"
+    code, http_status = "transition_requirements_not_met", 422
 
 
 class SafetyViolationError(LifecycleError):
-    code = "safety_violation"
+    code, http_status = "safety_violation", 422
 
 
 _ROLLBACK = [E.ROLLBACK_REASON]
@@ -89,8 +86,8 @@ OVERRIDE_APPROVER_ROLES = {ApprovalRole.FLAG_OWNER, ApprovalRole.RELEASE_MANAGER
 
 
 class LifecycleStateMachine:
-    def __init__(self, rules: list[TransitionRule] | None = None):
-        self.rules = rules or TRANSITION_RULES
+    def __init__(self):
+        self.rules = TRANSITION_RULES
         self._by_edge = {(r.from_state, r.to_state): r for r in self.rules}
 
     def rule(self, from_state: S, to_state: S) -> TransitionRule | None:

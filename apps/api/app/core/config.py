@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     github_app_slug: str | None = None
     github_app_private_key: str | None = None
     cors_origins: str = "http://localhost:3000,http://localhost:5173"
+    # Set by Vercel on its serverless runtime (VERCEL=1).
+    vercel: bool = False
     # Lifecycle engine (services/lifecycle-engine): Flagsmith environment names that count as
     # production when judging rollout state. Matching is case-insensitive.
     production_environment_names: str = "production,prod,live"
@@ -31,6 +33,8 @@ class Settings(BaseSettings):
     # auto | json_schema | json_object | none. auto picks per provider/model (Groq: json_schema
     # only on models that support it, JSON mode otherwise).
     flagpilot_llm_json_mode: str = "auto"
+    # claude-code only: spending cap per call in USD (the engine's default when unset).
+    flagpilot_llm_max_budget_usd: float | None = None
     # groq only (Groq's conventional variable). FLAGPILOT_LLM_API_KEY takes precedence if set.
     groq_api_key: str = ""
 
@@ -38,9 +42,17 @@ class Settings(BaseSettings):
     def production_environment_list(self) -> set[str]:
         return {n.strip().lower() for n in self.production_environment_names.split(",") if n.strip()}
 
+    def is_production(self, environment_name: str) -> bool:
+        return environment_name.lower() in self.production_environment_list
+
     # env_ignore_empty: blank entries copied from .env.example (e.g. `GITHUB_APP_ID=`) count as
     # unset, so optional settings fall back to their defaults instead of failing to parse.
     model_config = SettingsConfigDict(env_file=".env", extra="ignore", env_ignore_empty=True)
+
+    @property
+    def github_install_url(self) -> str | None:
+        """Where a user installs the GitHub App on their account or organization."""
+        return f"https://github.com/apps/{self.github_app_slug}/installations/new" if self.github_app_slug else None
 
     @property
     def github_private_key_pem(self) -> str | None:

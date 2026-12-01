@@ -19,7 +19,7 @@ from ..schemas.lifecycle import (
     TransitionEvidence,
 )
 from ..schemas.common import utcnow
-from ..schemas.stale import StaleFlagFinding, StaleStatus
+from ..schemas.stale import StaleFlagFinding, StalePolicy, StaleStatus
 from .machine import LifecycleStateMachine
 
 
@@ -35,7 +35,7 @@ def collect_evidence(config: FlagConfiguration | None, analysis: FlagAnalysisRep
             ev.append(TransitionEvidence(kind=E.NO_REMAINING_REFERENCES, source="code_scan", reference=analysis.id, observed_at=now,
                                          description=f"no static or possibly-matching dynamic references in {', '.join(analysis.repositories)}"))
     if config is not None:
-        non_prod = [e for e in config.environments if not e.is_production]
+        non_prod = config.non_production
         if any(e.enabled for e in non_prod):
             ev.append(TransitionEvidence(kind=E.ENABLED_IN_NON_PRODUCTION, source="flagsmith", observed_at=now,
                                          description="enabled in " + ", ".join(e.environment for e in non_prod if e.enabled)))
@@ -47,15 +47,15 @@ def collect_evidence(config: FlagConfiguration | None, analysis: FlagAnalysisRep
         elif any(e.enabled for e in prod):
             ev.append(TransitionEvidence(kind=E.PRODUCTION_ROLLOUT_STARTED, source="flagsmith", observed_at=now,
                                          description="enabled for some production identities/environments"))
-        changes = [c.at for c in config.recent_changes] + [e.updated_at for e in prod if e.updated_at]
-        if prod and changes and now - max(changes) >= timedelta(days=stable_config_days):
+        last_change = config.last_production_change()
+        if prod and last_change and now - last_change >= timedelta(days=stable_config_days):
             ev.append(TransitionEvidence(kind=E.ROLLOUT_STABLE, source="flagsmith", observed_at=now,
-                                         description=f"production configuration unchanged since {max(changes).date().isoformat()}"))
+                                         description=f"production configuration unchanged since {last_change.date().isoformat()}"))
         oc = config.owner_confirmation
         if oc is not None and oc.still_needed is False:
             ev.append(TransitionEvidence(kind=E.OWNER_CONFIRMED_NOT_NEEDED, source="owner", observed_at=oc.confirmed_at,
                                          description=f"{oc.confirmed_by} confirmed the flag is no longer needed"))
-    if stale is not None and stale.status in (StaleStatus.READY_FOR_CLEANUP, StaleStatus.SAFE_TO_RETIRE):
+    if stale is not None and stale.status.allows_cleanup:
         ev.append(TransitionEvidence(kind=E.STALE_ASSESSMENT, source="stale_detector", reference=stale.id, observed_at=stale.evaluated_at,
                                      description=f"stale assessment: {stale.status.value} (confidence {stale.confidence})"))
     return ev
@@ -68,18 +68,19 @@ def evaluate_lifecycle(
     config: FlagConfiguration | None,
     analysis: FlagAnalysisReport | None,
     stale: StaleFlagFinding | None = None,
-    stable_config_days: int = 14,
+    policy: StalePolicy | None = None,
     machine: LifecycleStateMachine | None = None,
     now: datetime | None = None,
 ) -> LifecycleEvaluation:
     machine = machine or LifecycleStateMachine()
+    policy = policy or StalePolicy()  # rollout stability uses the stale policy's stable-config window
     now = now or utcnow()
     warnings: list[str] = []
     flag_id = lifecycle.flag_id if lifecycle else (config.flag_id if config else flag_name)
     if lifecycle is None:
         warnings.append("no lifecycle record exists; evaluating from the initial 'created' state")
     current = lifecycle.state if lifecycle else S.CREATED
-    evidence = collect_evidence(config, analysis, stale, stable_config_days=stable_config_days, now=now)
+    evidence = collect_evidence(config, analysis, stale, stable_config_days=policy.stable_config_days, now=now)
     kinds = {e.kind for e in evidence}
 
     rationale: list[str] = []
@@ -117,10 +118,9 @@ def evaluate_lifecycle(
 
     # Never suggest moving into states that only human-approved workflows may reach,
     # and never suggest moving "backwards" from a later recorded state.
-    order = list(S)
     if suggested in (S.CLEANUP_IN_PROGRESS, S.RETIRED):
         suggested = current
-    if order.index(suggested) < order.index(current):
+    if suggested.rank < current.rank:
         if current in (S.READY_FOR_CLEANUP, S.CLEANUP_IN_PROGRESS, S.RETIRED):
             rationale.append(f"recorded state '{current.value}' is kept; evidence is consistent with an earlier state")
             suggested = current

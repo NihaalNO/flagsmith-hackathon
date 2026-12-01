@@ -1,18 +1,8 @@
 import httpx
 import pytest
 
-from app.core.auth import CurrentUser, current_actor, get_current_user
-from app.main import app
-from app.services.github import GitHubAppClient, get_github_client_factory
-from tests.conftest import seed_workspace
-from tests.test_github import PEM
-
-
-def as_user(uid, gh_id=None, login=None):
-    async def _u():
-        current_actor.set(uid)
-        return CurrentUser(id=uid, email=None, role="authenticated", github_id=gh_id, github_login=login)
-    app.dependency_overrides[get_current_user] = _u
+from tests.db import seed_workspace, sign_in_as
+from tests.fakes import use_github
 
 
 def test_workspaces_are_isolated(client):
@@ -20,7 +10,7 @@ def test_workspaces_are_isolated(client):
     mine = client.post("/api/flags", json={"name": "shared_name"}).json()
     client.post("/api/repositories", json={"full_name": "acme/web"})
 
-    as_user("user-2")
+    sign_in_as("user-2")
     assert client.get("/api/flags").json() == []                       # can't list
     assert client.get(f"/api/flags/{mine['id']}").status_code == 404   # can't fetch by id
     assert client.patch(f"/api/flags/{mine['id']}", json={"owner": "x"}).status_code == 404
@@ -32,12 +22,12 @@ def test_workspaces_are_isolated(client):
     assert theirs.status_code == 201
     assert theirs.json()["id"] != mine["id"]
 
-    as_user("user-1")
+    sign_in_as("user-1")
     assert [f["id"] for f in client.get("/api/flags").json()] == [mine["id"]]
 
 
 def test_no_access_without_membership(client):
-    as_user("stranger")
+    sign_in_as("stranger")
     r = client.get("/api/flags")
     assert r.status_code == 409 and "install the GitHub App" in r.json()["detail"]
     assert client.get("/api/flags", headers={"X-Workspace-Id": "ws-acme"}).status_code == 403
@@ -54,6 +44,7 @@ class FakeInstalls:
 
     def __init__(self, org_members):
         self.org_members = org_members
+        self.fail_membership = False
 
     def handler(self, req):
         p = req.url.path
@@ -66,24 +57,25 @@ class FakeInstalls:
         if p.endswith("/access_tokens"):
             return httpx.Response(201, json={"token": "ghs_x"})
         if p.startswith("/orgs/bigcorp/members/"):
+            if self.fail_membership:
+                return httpx.Response(502, text="Bad gateway")
             return httpx.Response(204 if p.rsplit("/", 1)[1] in self.org_members else 404)
         return httpx.Response(404, json={"message": "Not Found"})
 
 
 @pytest.fixture()
 def installs(client):
-    fake = FakeInstalls(org_members={"tester"})
-    app.dependency_overrides[get_github_client_factory] = lambda: (
-        lambda: GitHubAppClient(1, PEM, transport=httpx.MockTransport(fake.handler)))
-    return fake
+    return use_github(FakeInstalls(org_members={"tester"}))
 
 
-def test_discovery_personal_and_org(client, installs):
-    as_user("u-tester", gh_id="1001", login="tester")
+def test_discovery_personal_and_org(client, installs, monkeypatch):
+    from app.core.config import settings
+    monkeypatch.setattr(settings, "github_app_slug", "flagpilot")
+    sign_in_as("u-tester", github_id="1001", github_login="tester")
     r = client.get("/api/workspaces").json()
     got = {(w["github_account_login"], w["role"]) for w in r["workspaces"]}
     assert got == {("tester", "owner"), ("bigcorp", "member")}   # not "someoneelse"
-    assert r["install_url"] is None or "installations/new" in r["install_url"]
+    assert r["install_url"] == "https://github.com/apps/flagpilot/installations/new"
 
     # Org member removed on GitHub -> access revoked on next check.
     installs.org_members = set()
@@ -92,5 +84,15 @@ def test_discovery_personal_and_org(client, installs):
 
 
 def test_discovery_new_user_without_install(client, installs):
-    as_user("u-new", gh_id="4242", login="newbie")
+    sign_in_as("u-new", github_id="4242", github_login="newbie")
     assert client.get("/api/workspaces").json()["workspaces"] == []
+
+
+def test_membership_github_cannot_verify_is_kept(client, installs):
+    """A GitHub outage during the membership check never revokes access."""
+    sign_in_as("u-tester", github_id="1001", github_login="tester")
+    client.get("/api/workspaces")
+    installs.fail_membership = True
+    r = client.get("/api/workspaces").json()
+    assert "bigcorp" in {w["github_account_login"] for w in r["workspaces"]}
+    assert any("could not verify" in w for w in r["warnings"])

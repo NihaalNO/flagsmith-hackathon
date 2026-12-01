@@ -5,7 +5,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from .. import ENGINE_VERSION
+from ..version import ENGINE_VERSION
 from ..schemas.common import stable_id
 from ..schemas.discovery import (
     FileScanError,
@@ -16,8 +16,9 @@ from ..schemas.discovery import (
     ScanResult,
     ScanSummary,
 )
-from .ecmascript import ModuleInfo, RepoIndex, extract_references
+from .ecmascript import RepoIndex, extract_references
 from .languages import language_for_path, parse
+from .model import ModuleInfo
 
 DEFAULT_IGNORED_DIRS = frozenset(
     {"node_modules", ".git", "dist", "build", "coverage", ".next", "out", ".turbo", ".cache", "vendor", ".venv", "__pycache__"}
@@ -58,7 +59,7 @@ def build_index(target: RepositoryTarget, errors: list[FileScanError] | None = N
         if tree.root_node.has_error and errors is not None:
             errors.append(FileScanError(repository=target.repository, file_path=rel,
                                         error="syntax errors present; references in malformed regions may be missed"))
-        modules.append(ModuleInfo(target.repository, rel, lang, src, tree))
+        modules.append(ModuleInfo(target.repository, rel, src, tree))
     return RepoIndex(target.repository, modules)
 
 

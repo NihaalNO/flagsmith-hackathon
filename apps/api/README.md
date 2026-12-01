@@ -19,7 +19,7 @@ truth for actual flag configuration.**
 ```bash
 cd apps/api
 python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements-engine.txt   # or requirements.txt to run without the lifecycle engine
+pip install -r requirements-engine.txt   # the API and the lifecycle engine (editable)
 cp .env.example .env          # then fill in DATABASE_URL (ask the backend owner)
 alembic upgrade head          # apply migrations
 uvicorn app.main:app --reload # http://localhost:8000/docs
@@ -78,6 +78,10 @@ Data routes without an accessible workspace return **409** (none chosen / none i
 
 Interactive docs: `/docs` (Swagger) and `/redoc`. Machine-readable schema: `/openapi.json`.
 
+The web app's TypeScript types are generated from this schema. After changing a route or a schema,
+run `python scripts/export_openapi.py` here and `npm run api:types` in `apps/web`, and commit both
+files (`apps/web/openapi.json`, `apps/web/src/lib/api-schema.ts`); CI fails while they're stale.
+
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/api/health` | Health check (public) |
@@ -100,7 +104,7 @@ Interactive docs: `/docs` (Swagger) and `/redoc`. Machine-readable schema: `/ope
 | GET | `/api/integrations/{id}/flagsmith/projects/{pid}/environments` | Environments (`id`, `name`, `api_key`) |
 | POST | `/api/integrations/{id}/sync` | Import/update flags from `config.project_id` → `{created, linked, updated, unchanged, conflicts, missing_in_flagsmith}` |
 | GET | `/api/audit-logs?resource_type=&resource_id=&limit=` | Audit trail, newest first |
-| POST | `/api/flags/{id}/analysis` | Run the lifecycle engine on the flag's repos → 201 with stored result (see below); 400 no connected repo, 502 GitHub, 503 engine not installed |
+| POST | `/api/flags/{id}/analysis` | Run the lifecycle engine on the flag's repos → 201 with stored result (see below); 400 no connected repo, 502 GitHub, 503 LLM provider misconfigured |
 | GET | `/api/flags/{id}/analysis` | Latest stored analysis → 404 if never analyzed |
 | GET | `/api/flags/{id}/analyses` | Analysis history (summaries, newest first) |
 | GET | `/api/flags/{id}/environments` | The flag's state in every Flagsmith environment, as of the last sync |
@@ -181,10 +185,10 @@ the flag is ready for cleanup). Field guide: `services/lifecycle-engine/docs/api
 Everything returned is a recommendation. Running an analysis never changes the flag, its lifecycle
 status, Flagsmith or any repository.
 
-- **Install:** `pip install -r requirements-engine.txt`. The engine is imported lazily, so without it
-  the API runs normally and only these endpoints answer 503. Deploys include it:
-  `scripts/vendor-engine.sh` copies it into `apps/api` before `vercel build` (the CD job does this),
-  and its runtime dependencies are in `requirements.txt`.
+- **Install:** `pip install -r requirements-engine.txt`. The API requires the engine (lifecycle
+  states and transitions come from it); it imports only the engine's public module,
+  `lifecycle_engine`. Deploys include it: `scripts/vendor-engine.sh` copies it into `apps/api`
+  before the Vercel build (the CD job does this), and its runtime dependencies are in `requirements.txt`.
 - **Evidence used:** every synced environment's state (production = names in
   `PRODUCTION_ENVIRONMENT_NAMES`; overrides and multivariate splits count as active targeting; last
   change dates give configuration stability), Flagsmith's creation date, tags, owners and archived

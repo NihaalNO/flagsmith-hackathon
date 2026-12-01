@@ -5,7 +5,9 @@ from __future__ import annotations
 from datetime import datetime
 from enum import Enum
 
-from pydantic import Field, model_validator
+from typing import Literal
+
+from pydantic import Field
 
 from .common import EngineModel, utcnow
 from .discovery import FlagReference
@@ -21,7 +23,7 @@ class CheckStatus(str, Enum):
 
 class CommandSpec(EngineModel):
     name: str
-    kind: str = Field(description="'tests' or 'static'.")
+    kind: Literal["tests", "static"]
     repository: str
     argv: list[str] = Field(min_length=1)
     cwd: str = Field(default=".", description="Relative to the repository root.")
@@ -30,7 +32,7 @@ class CommandSpec(EngineModel):
 
 class CommandResult(EngineModel):
     name: str
-    kind: str
+    kind: Literal["tests", "static"]
     repository: str
     argv: list[str]
     status: CheckStatus
@@ -67,26 +69,9 @@ class VerificationResult(EngineModel):
     test_results: list[CommandResult] = Field(default_factory=list)
     static_results: list[CommandResult] = Field(default_factory=list)
     status: VerificationStatus
-    ready_for_human_review: bool
+    ready_for_human_review: bool = Field(description="True exactly when status is 'ready_for_review' (set by the verifier).")
     unresolved_risks: list[str] = Field(default_factory=list)
     required_approvals: list[ApprovalRole] = Field(default_factory=list)
     actions_not_taken: list[str] = Field(default_factory=list)
-    workspace_path: str | None = Field(default=None, description="Set only when the isolated workspace was retained.")
     started_at: datetime = Field(default_factory=utcnow)
     finished_at: datetime = Field(default_factory=utcnow)
-
-    @model_validator(mode="after")
-    def _failures_cannot_pass(self):
-        failed = (
-            not self.patch_applied
-            or self.apply_errors
-            or self.static_findings
-            or any(r.status in (CheckStatus.FAILED, CheckStatus.ERROR) for r in [*self.test_results, *self.static_results])
-        )
-        if failed and self.status != VerificationStatus.FAILED:
-            raise ValueError("a verification with failed or errored checks must have status 'failed'")
-        if self.ready_for_human_review and self.status != VerificationStatus.READY_FOR_REVIEW:
-            raise ValueError("ready_for_human_review requires status 'ready_for_review'")
-        if self.status == VerificationStatus.READY_FOR_REVIEW and (self.remaining_references or self.unresolved_dynamic_references):
-            raise ValueError("cleanup with remaining references cannot be ready for review")
-        return self

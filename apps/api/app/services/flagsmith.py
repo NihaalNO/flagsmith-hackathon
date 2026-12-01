@@ -9,17 +9,20 @@ from typing import Any
 
 import httpx
 
+from app.core.errors import DomainError, UpstreamFailed
+
 from app.core.security import decrypt_secret
-from app.models.integration import Integration
+from app.models.flag import MULTIVARIATE
+from app.models.integration import Integration, Provider
 
 DEFAULT_BASE_URL = "https://api.flagsmith.com/api/v1"
 MAX_PAGES = 100  # safety stop for pagination loops
 
 
-class FlagsmithError(Exception):
-    def __init__(self, message: str, status_code: int | None = None):
-        super().__init__(message)
-        self.status_code = status_code
+class FlagsmithError(UpstreamFailed):
+    service = "Flagsmith"
+
+
 
 
 class FlagsmithClient:
@@ -54,13 +57,13 @@ class FlagsmithClient:
         except httpx.HTTPError as exc:
             raise FlagsmithError(f"Could not reach Flagsmith: {exc}") from exc
         if r.status_code == 401:
-            raise FlagsmithError("Flagsmith rejected the API key (check key and permissions)", r.status_code)
+            raise FlagsmithError("Flagsmith rejected the API key (check key and permissions)")
         if r.status_code == 403:
             raise FlagsmithError(
                 f"The Flagsmith API key isn't allowed to {method} {url.split('?')[0]} "
-                "(make it an admin key or grant the permission in Flagsmith)", r.status_code)
+                "(make it an admin key or grant the permission in Flagsmith)")
         if r.status_code >= 400:
-            raise FlagsmithError(f"Flagsmith returned {r.status_code}: {r.text[:300]}", r.status_code)
+            raise FlagsmithError(f"Flagsmith returned {r.status_code}: {r.text[:300]}")
         return r.json() if r.content else None
 
     def _paginate(self, url: str, params: dict | None = None) -> Iterator[dict]:
@@ -116,13 +119,13 @@ class FlagsmithClient:
 
     def create_multivariate_feature(
         self, project_id: int, name: str, *, control_value: str, options: list[tuple[str, float]],
-        description: str | None = None, default_enabled: bool = True,
+        description: str | None = None,
     ) -> dict:
         """A multivariate feature: `control_value` is served to the remaining traffic, each
         (value, percent) option to its share. Flagsmith copies the percentages to every
         environment. Returns the feature, including `multivariate_options` with their ids."""
         body = {
-            "name": name, "type": "MULTIVARIATE", "default_enabled": default_enabled, "initial_value": control_value,
+            "name": name, "type": MULTIVARIATE, "default_enabled": True, "initial_value": control_value,
             "multivariate_options": [
                 {"type": "unicode", "string_value": value, "default_percentage_allocation": pct}
                 for value, pct in options
@@ -149,13 +152,34 @@ class FlagsmithClient:
         return states
 
 
+def multivariate_options(feature: dict) -> list[dict] | None:
+    """A feature's multivariate options as stored on Flag.flagsmith_variants:
+    [{"option_id", "value", "default_allocation"}]; None when the payload has none."""
+    options = feature.get("multivariate_options")
+    if options is None:
+        return None
+    out = []
+    for o in options:
+        kind = (o.get("type") or "").lower()
+        value = {"unicode": o.get("string_value"), "int": o.get("integer_value"), "bool": o.get("boolean_value")}.get(kind)
+        if value is None:
+            value = next((o[k] for k in ("string_value", "integer_value", "boolean_value") if o.get(k) is not None), None)
+        out.append({"option_id": o.get("id"), "value": value,
+                    "default_allocation": float(o.get("default_percentage_allocation") or 0)})
+    return out
+
+
 def client_for_integration(integration: Integration) -> FlagsmithClient:
-    if integration.provider != "flagsmith":
-        raise FlagsmithError("Integration is not a Flagsmith integration")
+    if integration.provider != Provider.FLAGSMITH:
+        raise DomainError("Integration is not a Flagsmith integration")
     if not integration.encrypted_secret:
-        raise FlagsmithError("Integration has no API key; set `api_token` first")
+        raise DomainError("Integration has no API key; set `api_token` first")
     base_url = (integration.config or {}).get("base_url") or DEFAULT_BASE_URL
-    return FlagsmithClient(decrypt_secret(integration.encrypted_secret), base_url=base_url)
+    try:
+        api_key = decrypt_secret(integration.encrypted_secret)
+    except ValueError as exc:  # stored with another ENCRYPTION_KEY
+        raise FlagsmithError("the stored API key can't be read (was ENCRYPTION_KEY changed?); set the key again") from exc
+    return FlagsmithClient(api_key, base_url=base_url)
 
 
 ClientFactory = Callable[[Integration], FlagsmithClient]

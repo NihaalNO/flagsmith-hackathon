@@ -3,26 +3,18 @@
 import httpx
 import pytest
 
-from app.core.security import decrypt_secret
-from app.main import app
 from app.models.repository import Repository
-from app.services.flagsmith import FlagsmithClient, get_flagsmith_client_factory
 from app.services.projects import match_existing_project
-from tests.test_flagsmith import GOOD_KEY, FakeFlagsmith
-from tests.test_github import gh  # noqa: F401  (fixture: fake GitHub with repo acme/web)
+from tests.fakes import GOOD_KEY, FakeFlagsmith, add_flagsmith, use_flagsmith
 
 
 @pytest.fixture()
 def fs(client):
-    fake = FakeFlagsmith()  # existing project 5 "web-app" holding new_checkout + dark_mode
-    app.dependency_overrides[get_flagsmith_client_factory] = lambda: (
-        lambda integ: FlagsmithClient(decrypt_secret(integ.encrypted_secret), transport=httpx.MockTransport(fake.handler)))
-    integ = client.post("/api/integrations", json={
-        "provider": "flagsmith", "name": "Flagsmith", "api_token": GOOD_KEY}).json()
-    return fake, integ
+    fake = use_flagsmith(FakeFlagsmith())  # existing project 5 "web-app" holding new_checkout + dark_mode
+    return fake, add_flagsmith(client)
 
 
-def test_existing_project_with_flags_can_be_linked_and_scanned(client, gh, fs):  # noqa: F811
+def test_existing_project_with_flags_can_be_linked_and_scanned(client, gh, fs):
     fake, _ = fs
     # The reported problem: repo "acme/web" doesn't match project "web-app", so import creates
     # a new empty project and scans find none of the flags that exist in Flagsmith.
@@ -49,7 +41,7 @@ def test_existing_project_with_flags_can_be_linked_and_scanned(client, gh, fs): 
     assert link["details"] == {"from": 6, "to": 5, "project": "web-app"}
 
 
-def test_import_links_a_project_whose_name_matches_the_repo(client, gh, fs):  # noqa: F811
+def test_import_links_a_project_whose_name_matches_the_repo(client, gh, fs):
     fake, _ = fs
     fake.projects.append({"id": 77, "name": "Web", "organisation": 1})  # "acme/web" -> "Web"
     r = client.post("/api/github/sync").json()
@@ -58,7 +50,7 @@ def test_import_links_a_project_whose_name_matches_the_repo(client, gh, fs):  # 
     assert [p["name"] for p in fake.projects] == ["web-app", "Web"]  # nothing created in Flagsmith
 
 
-def test_ambiguous_names_are_not_guessed(client, gh, fs):  # noqa: F811
+def test_ambiguous_names_are_not_guessed(client, gh, fs):
     fake, _ = fs
     fake.projects += [{"id": 77, "name": "Web", "organisation": 1}, {"id": 78, "name": "web!", "organisation": 1}]
     r = client.post("/api/github/sync").json()
@@ -80,7 +72,7 @@ def test_project_name_matching(projects, expected):
     assert match_existing_project(repo, projects) == expected
 
 
-def test_link_errors(client, gh, fs):  # noqa: F811
+def test_link_errors(client, gh, fs):
     client.post("/api/github/sync")
     repo = client.get("/api/repositories").json()[0]
     r = client.put(f"/api/repositories/{repo['id']}/flagsmith-project", json={"flagsmith_project_id": 999})
@@ -95,7 +87,7 @@ def test_link_needs_a_flagsmith_integration(client):
     assert r.status_code == 400 and "Connections" in r.json()["detail"]
 
 
-def test_link_is_kept_when_the_follow_up_sync_fails(client, gh, fs):  # noqa: F811
+def test_link_is_kept_when_the_follow_up_sync_fails(client, gh, fs):
     fake, _ = fs
     client.post("/api/github/sync")
     repo = client.get("/api/repositories").json()[0]
@@ -119,7 +111,7 @@ def _sync(client, integ_id):
     return client.post(f"/api/integrations/{integ_id}/sync")
 
 
-def test_reconnecting_flagsmith_keeps_repo_projects(client, gh, fs):  # noqa: F811
+def test_reconnecting_flagsmith_keeps_repo_projects(client, gh, fs):
     """Removing and re-adding the Flagsmith connection used to orphan every repo link."""
     _, integ = fs
     client.post("/api/github/sync")
@@ -132,12 +124,12 @@ def test_reconnecting_flagsmith_keeps_repo_projects(client, gh, fs):  # noqa: F8
     assert r.status_code == 200, r.text
     assert r.json()["projects"] == ["web-app"]
     assert not any("No repository is linked" in w or "isn't visible" in w for w in r.json()["warnings"])
-    from tests.conftest import TestingSession
+    from tests.db import TestingSession
     with TestingSession() as db:
         assert db.get(Repository, repo["id"]).flagsmith_integration_id == new["id"]  # re-attached
 
 
-def test_repo_linked_through_another_connection_is_synced(client, gh, fs):  # noqa: F811
+def test_repo_linked_through_another_connection_is_synced(client, gh, fs):
     _, first = fs
     client.post("/api/github/sync")
     repo = client.get("/api/repositories").json()[0]
@@ -148,10 +140,10 @@ def test_repo_linked_through_another_connection_is_synced(client, gh, fs):  # no
     assert not any("No repository is linked" in w for w in r["warnings"])
 
 
-def test_link_to_an_invisible_project_is_a_warning_not_a_failure(client, gh, fs):  # noqa: F811
+def test_link_to_an_invisible_project_is_a_warning_not_a_failure(client, gh, fs):
     _, integ = fs
     client.post("/api/github/sync")  # creates and links project 6 "acme/web"
-    from tests.conftest import TestingSession
+    from tests.db import TestingSession
     with TestingSession() as db:
         db.get(Repository, client.get("/api/repositories").json()[0]["id"]).flagsmith_project_id = 4040
         db.commit()

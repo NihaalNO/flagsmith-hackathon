@@ -3,24 +3,22 @@
 from __future__ import annotations
 
 import difflib
-import hashlib
 from collections import Counter
 
+from ..analyzers.symbols import SymbolIndex
 from ..discovery import ast_utils as A
-from ..discovery.ecmascript import ModuleInfo
+from ..discovery.model import ModuleInfo, sha256
 from ..discovery.scanner import CodebaseSnapshot
+from ..discovery.sdk_patterns import BindingKind
 from ..schemas.common import stable_id
-from ..schemas.discovery import ReferenceClassification, RepositoryTarget, UsageType
+from ..schemas.discovery import ReferenceClassification, UsageType
 from ..schemas.patch import AppliedEdit, CleanupPatch, EditKind, FileChange, ManualStep, PatchStatus
 from ..schemas.stale import CleanupDirection
-from ..analyzers.symbols import SymbolIndex
-from .transforms import Edit, _whole_line_removal, boolean_edit, subscription_edit, value_edit
+from .transforms import Edit, boolean_edit, subscription_edit, value_edit
 
 MAX_ROUNDS = 8
-
-
-def sha256(b: bytes) -> str:
-    return hashlib.sha256(b).hexdigest()
+# Flagsmith objects whose last use the cleanup may remove (creating them can have side effects).
+FLAGSMITH_INSTANCE_KINDS = frozenset({BindingKind.SERVER_FLAGS, BindingKind.CLIENT, BindingKind.REACT_FLAGS})
 
 
 def _apply(src: bytes, edits: list[Edit]) -> tuple[bytes, list[Edit]]:
@@ -36,36 +34,40 @@ def _apply(src: bytes, edits: list[Edit]) -> tuple[bytes, list[Edit]]:
     return out, chosen
 
 
-def _identifier_uses(m: ModuleInfo) -> Counter:
-    c: Counter = Counter()
-    for n in A.walk(m.root):
-        if n.type in ("identifier", "type_identifier") and not any(a.type == "import_statement" for a in A.ancestors(n)):
-            c[A.text(n, m.src)] += 1
-    return c
+def _uses_outside_imports(m: ModuleInfo) -> Counter:
+    """Identifier (and type name) uses outside import statements: what keeps an import alive."""
+    return A.identifier_counts(m.root, m.src, ("identifier", "type_identifier"), outside_imports=True)
+
+
+def _mentions(m: ModuleInfo, name: str) -> int:
+    """Occurrences of a binding name, its declaration included."""
+    return A.identifier_counts(m.root, m.src, ("identifier", "shorthand_property_identifier_pattern"))[name]
 
 
 class PatchGenerator:
-    def __init__(self, targets: list[RepositoryTarget]):
-        self.targets = targets
+    """Builds the cleanup patch over an already parsed codebase (the base the patch applies to)."""
 
-    def generate(self, flag_name: str, direction: CleanupDirection, *, inline_value=None,
-                 enabled_state: bool | None = None) -> CleanupPatch:
-        base = CodebaseSnapshot(self.targets)
+    def __init__(self, snapshot: CodebaseSnapshot):
+        self.base = snapshot
+        self.targets = snapshot.targets
+
+    def generate(self, flag_name: str, direction: CleanupDirection, *, inline_value=None) -> CleanupPatch:
+        base = self.base
         notes: list[str] = []
-        if direction in (CleanupDirection.UNDETERMINED, CleanupDirection.ARCHIVE_ONLY):
+        if not direction.changes_code:
             reason = ("cleanup direction is undetermined; no code change can be derived safely"
                       if direction == CleanupDirection.UNDETERMINED else
                       "no code references: cleanup consists of archiving the flag in Flagsmith after approval")
             return CleanupPatch(id=stable_id("patch", flag_name, direction.value, base.scan.scan_id), flag_name=flag_name,
                                 direction=direction, status=PatchStatus.NOT_GENERATED, base_scan_id=base.scan.scan_id, notes=[reason])
-        bool_value = {CleanupDirection.KEEP_ENABLED_PATH: True, CleanupDirection.KEEP_DISABLED_PATH: False}.get(direction, enabled_state)
+        bool_value = direction.kept_state  # None for INLINE_VALUE: boolean checks become manual steps
 
         overrides: dict[tuple[str, str], bytes] = {}
         edits_log: dict[tuple[str, str], list[AppliedEdit]] = {}
         manual: dict[str, ManualStep] = {}
         snap = base
         for _ in range(MAX_ROUNDS):
-            refs = [r for r in snap.scan.references if r.flag_name == flag_name and r.classification == ReferenceClassification.CONFIRMED]
+            refs = [r for r in snap.scan.for_flag(flag_name) if r.classification == ReferenceClassification.CONFIRMED]
             per_file: dict[tuple[str, str], list[Edit]] = {}
             manual = {}
             for ref in refs:
@@ -113,7 +115,7 @@ class PatchGenerator:
                     edits_log[key].extend(applied)
 
         final = CodebaseSnapshot(self.targets, overrides)
-        remaining = [r for r in final.scan.references if r.flag_name == flag_name]
+        remaining = final.scan.for_flag(flag_name)
         for r in remaining:
             if r.classification != ReferenceClassification.CONFIRMED:
                 manual.setdefault(r.id, ManualStep(repository=r.repository, file_path=r.location.file_path, line=r.location.line,
@@ -150,7 +152,7 @@ class PatchGenerator:
         edits: list[Edit] = []
 
         def unused_by_cleanup(name: str) -> bool:  # declaration itself counts once
-            return _ident_count(original, name) > 1 and _ident_count(m, name) <= 1
+            return _mentions(original, name) > 1 and _mentions(m, name) <= 1
 
         for d in A.walk(m.root):
             if d.type != "variable_declarator":
@@ -158,7 +160,7 @@ class PatchGenerator:
             v = A.unwrap(d.child_by_field_name("value"))
             fn = v.child_by_field_name("function") if v is not None and v.type == "call_expression" else None
             b = m.bindings.get(A.text(fn, src)) if fn is not None else None
-            if b is None or b.kind.value != "use_flags_hook":
+            if b is None or b.kind != BindingKind.USE_FLAGS_HOOK:
                 continue
             stmt = d.parent
             if stmt is None or stmt.type not in ("lexical_declaration", "variable_declaration") or len(stmt.named_children) != 1:
@@ -179,7 +181,7 @@ class PatchGenerator:
                 continue
             if dead_all:
                 if args_empty:
-                    s, e = _whole_line_removal(src, stmt.start_byte, stmt.end_byte)
+                    s, e = A.whole_line_removal(src, stmt.start_byte, stmt.end_byte)
                     edits.append(Edit(s, e, "", EditKind.REMOVE_STATEMENT, "useFlags() no longer subscribes to any flag; removed", None, line))
                 else:
                     call = A.text(v, src)
@@ -194,7 +196,7 @@ class PatchGenerator:
 
     def _tidy_imports(self, m: ModuleInfo, original: ModuleInfo) -> tuple[bytes, list[AppliedEdit]]:
         src = m.src
-        before, after = _identifier_uses(original), _identifier_uses(m)
+        before, after = _uses_outside_imports(original), _uses_outside_imports(m)
         edits: list[Edit] = []
         for stmt in m.root.named_children:
             if stmt.type != "import_statement":
@@ -209,7 +211,7 @@ class PatchGenerator:
             if not dead:
                 continue
             if len(dead) == len(locals_):
-                s, e = _whole_line_removal(src, stmt.start_byte, stmt.end_byte)
+                s, e = A.whole_line_removal(src, stmt.start_byte, stmt.end_byte)
                 edits.append(Edit(s, e, "", EditKind.REMOVE_UNUSED_IMPORT,
                                   f"import of {', '.join(A.text(n, src) for n in dead)} no longer used; removed", None, stmt.start_point[0] + 1))
                 continue
@@ -240,8 +242,7 @@ class PatchGenerator:
         for key in sorted(changed):
             before, after = base.module(*key), final.module(*key)
             for name, binding in sorted(after.bindings.items()):
-                if binding.kind.value in ("server_flags", "client", "react_flags") and \
-                        _ident_count(before, name) > 1 and _ident_count(after, name) <= 1:
+                if binding.kind in FLAGSMITH_INSTANCE_KINDS and _mentions(before, name) > 1 and _mentions(after, name) <= 1:
                     out.append(f"`{name}` ({binding.kind.value}) in {key[0]}:{key[1]} is no longer used; the code that "
                                "creates or passes it may be removable (Flagsmith calls can have side effects such as network requests) - review")
         for name, defs in sorted(b.definitions.items()):
@@ -254,6 +255,3 @@ class PatchGenerator:
                        + ("; the whole file may be removable" if only_symbol else "; consider removing it") + " - review before deleting")
         return out
 
-
-def _ident_count(m: ModuleInfo, name: str) -> int:
-    return sum(1 for n in A.walk(m.root) if n.type in ("identifier", "shorthand_property_identifier_pattern") and A.text(n, m.src) == name)

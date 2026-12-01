@@ -34,3 +34,16 @@ class FlagAnalysis(TenantScoped, Base):
     result: Mapped[dict] = mapped_column(JSON, default=dict)
     created_by: Mapped[str | None] = mapped_column(String(255))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, index=True)
+
+    @property
+    def repositories(self) -> list[dict]:
+        """The repositories and commits this analysis read."""
+        return (self.result or {}).get("repositories", [])
+
+    @property
+    def verdict(self) -> dict | None:
+        return (self.result or {}).get("verdict")
+
+    @property
+    def data_notes(self) -> list[str]:
+        return (self.result or {}).get("data_notes", [])

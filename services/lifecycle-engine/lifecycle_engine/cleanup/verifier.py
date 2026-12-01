@@ -18,6 +18,7 @@ from typing import Callable
 from ..analyzers.dynamic import matching_dynamic_references
 from ..discovery import ast_utils as A
 from ..discovery.languages import language_for_path, parse
+from ..discovery.model import sha256
 from ..discovery.scanner import CodebaseSnapshot
 from ..schemas.common import stable_id, utcnow
 from ..schemas.discovery import RepositoryTarget
@@ -32,14 +33,13 @@ from ..schemas.verification import (
     VerificationResult,
     VerificationStatus,
 )
-from .patcher import sha256
 
 ACTIONS_NOT_TAKEN = [
     "no changes were written to the source repositories",
     "no branch was pushed and no pull request was opened or merged",
     "the Flagsmith flag was not modified or archived",
 ]
-DEFAULT_COPY_IGNORE = (".git",)
+COPY_IGNORE = (".git",)
 
 Runner = Callable[[CommandSpec, Path], CommandResult]
 
@@ -82,8 +82,7 @@ def _safe_dir_name(repo: str) -> str:
 
 class CleanupVerifier:
     def __init__(self, targets: list[RepositoryTarget], *, commands: list[CommandSpec] | None = None,
-                 auto_detect_tests: bool = True, require_tests: bool = True, keep_workspace: bool = False,
-                 copy_ignore: tuple[str, ...] = DEFAULT_COPY_IGNORE, runner: Runner = run_command,
+                 auto_detect_tests: bool = True, require_tests: bool = True, runner: Runner = run_command,
                  dynamic_reference_reviews: list[DynamicReferenceReview] | None = None):
         self.targets = targets
         self.commands = list(commands or [])
@@ -93,8 +92,6 @@ class CleanupVerifier:
                 if (t.repository, "tests") not in configured:
                     self.commands.extend(detect_test_commands(t))
         self.require_tests = require_tests
-        self.keep_workspace = keep_workspace
-        self.copy_ignore = copy_ignore
         self.runner = runner
         self.reviews = dynamic_reference_reviews or []
 
@@ -104,15 +101,14 @@ class CleanupVerifier:
         try:
             return self._verify_in(ws, patch, started)
         finally:
-            if not self.keep_workspace:
-                shutil.rmtree(ws, ignore_errors=True)
+            shutil.rmtree(ws, ignore_errors=True)
 
     # ------------------------------------------------------------------
     def _verify_in(self, ws: Path, patch: CleanupPatch, started) -> VerificationResult:
         roots: dict[str, Path] = {}
         for t in self.targets:
             dst = ws / _safe_dir_name(t.repository)
-            shutil.copytree(t.root_path, dst, ignore=shutil.ignore_patterns(*self.copy_ignore))
+            shutil.copytree(t.root_path, dst, ignore=shutil.ignore_patterns(*COPY_IGNORE))
             roots[t.repository] = dst
 
         apply_errors: list[str] = []
@@ -142,9 +138,10 @@ class CleanupVerifier:
         remaining, dynamic = [], []
         if applied:
             for fc in patch.files:
-                path = roots[fc.repository] / fc.file_path
                 lang = language_for_path(fc.file_path)
-                tree = parse(path.read_bytes(), lang)
+                if lang is None:  # not a scanned source file (e.g. JSON, Markdown): no syntax check
+                    continue
+                tree = parse((roots[fc.repository] / fc.file_path).read_bytes(), lang)
                 if tree.root_node.has_error:
                     lines = sorted({n.start_point[0] + 1 for n in A.walk(tree.root_node) if n.type == "ERROR" or n.is_missing})
                     static_findings.append(StaticFinding(check="syntax", repository=fc.repository, file_path=fc.file_path,
@@ -157,7 +154,7 @@ class CleanupVerifier:
                 (test_results if spec.kind == "tests" else static_results).append(res)
 
             snap = CodebaseSnapshot([RepositoryTarget(repository=r, root_path=str(p)) for r, p in roots.items()])
-            remaining = [r for r in snap.scan.references if r.flag_name == patch.flag_name]
+            remaining = snap.scan.for_flag(patch.flag_name)
             reviewed = {rv.reference_id for rv in self.reviews if rv.excludes(patch.flag_name)}
             # reference ids depend on location; match reviews by (repo, file, argument) for robustness
             reviewed_keys = set()
@@ -183,6 +180,7 @@ class CleanupVerifier:
         if applied and test_results and untested:
             risks.append("changed repositories without passing tests: " + ", ".join(untested))
 
+        # The status rules live here only: a failed or errored check can never yield a passing status.
         if not applied or static_findings or failed_checks:
             status = VerificationStatus.FAILED
         elif remaining or dynamic or patch.status == PatchStatus.PARTIAL or (self.require_tests and (not test_results or untested)):
@@ -198,6 +196,6 @@ class CleanupVerifier:
             test_results=test_results, static_results=static_results, status=status,
             ready_for_human_review=status == VerificationStatus.READY_FOR_REVIEW, unresolved_risks=risks,
             required_approvals=[ApprovalRole.CODE_REVIEWER, ApprovalRole.FLAG_OWNER],
-            actions_not_taken=ACTIONS_NOT_TAKEN, workspace_path=str(ws) if self.keep_workspace else None,
+            actions_not_taken=ACTIONS_NOT_TAKEN,
             started_at=started, finished_at=utcnow(),
         )

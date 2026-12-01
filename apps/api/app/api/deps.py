@@ -1,9 +1,11 @@
-from fastapi import Depends, Header, HTTPException
+from fastapi import Depends, Header
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
 
-from app.core.auth import CurrentUser, get_current_user
+from app.core.auth import get_current_user
+from app.core.context import CurrentUser
 from app.core.database import get_db
+from app.core.errors import Conflict, Forbidden
 from app.core.tenancy import current_workspace_id
 from app.models.workspace import Workspace
 from app.services.workspaces import resolve_workspace
@@ -18,9 +20,8 @@ async def get_workspace(
     ws = await run_in_threadpool(resolve_workspace, db, user, x_workspace_id)
     if ws is None:
         if x_workspace_id:
-            raise HTTPException(403, "You don't have access to this workspace")
-        raise HTTPException(
-            409, "Choose a workspace: send X-Workspace-Id (GET /api/workspaces lists yours; "
-                 "if empty, install the GitHub App on your account or organization)")
+            raise Forbidden("You don't have access to this workspace")
+        raise Conflict("Choose a workspace: send X-Workspace-Id (GET /api/workspaces lists yours; "
+                       "if empty, install the GitHub App on your account or organization)")
     current_workspace_id.set(ws.id)
     return ws

@@ -6,8 +6,8 @@ import { ChevronsUpDown, LogOut } from "lucide-react";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Wordmark } from "./gates";
 import { useSession } from "./session";
+import { Wordmark } from "./wordmark";
 
 const NAV = [
   { href: "/", label: "Board" },
@@ -26,7 +26,14 @@ export function Shell({ children }: { children: React.ReactNode }) {
     <div className="flex min-h-dvh flex-col md:flex-row">
       <aside className="flex shrink-0 flex-col gap-6 border-b border-sidebar-border bg-sidebar px-5 py-5
                         md:sticky md:top-0 md:h-dvh md:w-56 md:border-b-0 md:border-r">
-        <Wordmark className="text-xl" />
+        <div className="flex items-center justify-between gap-2">
+          <Wordmark className="text-xl" />
+          {/* On small screens the account row below is hidden; sign-out stays reachable here. */}
+          <button onClick={signOut} className="rounded p-1 text-muted-foreground hover:text-foreground md:hidden"
+            aria-label="Sign out" title="Sign out">
+            <LogOut className="size-4" />
+          </button>
+        </div>
 
         <DropdownMenu>
           <DropdownMenuTrigger className="flex w-full items-center justify-between rounded-md border border-border

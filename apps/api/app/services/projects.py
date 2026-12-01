@@ -9,22 +9,21 @@ one (PUT /api/repositories/{id}/flagsmith-project).
 
 import re
 
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models.integration import Integration
 from app.models.repository import Repository
-from app.services import audit
-from app.services.flagsmith import ClientFactory, FlagsmithError
+from app.services import audit, integrations
+from app.services.flagsmith import ClientFactory, FlagsmithClient, FlagsmithError
 
 
-def flagsmith_integration_for_projects(db: Session) -> Integration | None:
-    """The Flagsmith connection new projects are created in (oldest one with a key)."""
-    return db.scalar(
-        select(Integration)
-        .where(Integration.provider == "flagsmith", Integration.encrypted_secret.is_not(None))
-        .order_by(Integration.created_at)
-    )
+def _organisation_id(fs: FlagsmithClient, config: dict) -> int:
+    """The organisation new projects go into: config.organisation_id, else the key's first one."""
+    if config.get("organisation_id") is not None:
+        return int(config["organisation_id"])
+    orgs = fs.list_organisations()
+    if not orgs:
+        raise FlagsmithError("this API key belongs to no organisation")
+    return int(orgs[0]["id"])
 
 
 def _norm(name: str) -> str:
@@ -49,13 +48,13 @@ def ensure_projects(db: Session, repos: list[Repository], make_client: ClientFac
     pending = [r for r in repos if r.flagsmith_project_id is None]
     if not pending:
         return result
-    integration = flagsmith_integration_for_projects(db)
+    integration = integrations.default_flagsmith(db)
     if integration is None:
         result["project_errors"].append("No Flagsmith integration with an API key; projects not created")
         return result
     try:
         with make_client(integration) as fs:
-            org_id = (integration.config or {}).get("organisation_id") or fs.list_organisations()[0]["id"]
+            org_id = _organisation_id(fs, integration.config or {})
             existing = {p["name"]: p["id"] for p in fs.list_projects()}
             for repo in pending:
                 name = repo.full_name
@@ -69,7 +68,7 @@ def ensure_projects(db: Session, repos: list[Repository], make_client: ClientFac
                     if project_id is not None:
                         result["projects_linked"].append(name)
                     else:
-                        project_id = fs.create_project(name, int(org_id))["id"]
+                        project_id = fs.create_project(name, org_id)["id"]
                         existing[name] = project_id
                         result["projects_created"].append(name)
                         audit.record(db, "flagsmith.project_created", "repository", repo.id,
@@ -79,6 +78,6 @@ def ensure_projects(db: Session, repos: list[Repository], make_client: ClientFac
                     continue
                 repo.flagsmith_project_id = int(project_id)
                 repo.flagsmith_integration_id = integration.id
-    except (FlagsmithError, IndexError, KeyError) as exc:
+    except FlagsmithError as exc:
         result["project_errors"].append(f"Flagsmith: {exc}")
     return result

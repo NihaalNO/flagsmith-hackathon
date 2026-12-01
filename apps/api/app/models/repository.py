@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String
+from sqlalchemy import DateTime, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
@@ -10,11 +10,14 @@ from app.models.base import new_id, utc_now
 
 class Repository(TenantScoped, Base):
     __tablename__ = "repositories"
+    # Unique per workspace: two workspaces may connect the same GitHub repository.
+    __table_args__ = (UniqueConstraint("workspace_id", "full_name", name="uq_repositories_workspace_full_name"),
+                      UniqueConstraint("workspace_id", "github_repo_id", name="uq_repositories_workspace_github_id"))
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
-    github_repo_id: Mapped[str | None] = mapped_column(String(100), unique=True)
+    github_repo_id: Mapped[str | None] = mapped_column(String(100))
     name: Mapped[str] = mapped_column(String(255))
-    full_name: Mapped[str] = mapped_column(String(255), unique=True)  # e.g. "acme/web-app"
+    full_name: Mapped[str] = mapped_column(String(255))  # e.g. "acme/web-app"
     default_branch: Mapped[str] = mapped_column(String(100), default="main")
     # GitHub App installation that grants access to this repo (None = added manually).
     installation_id: Mapped[str | None] = mapped_column(String(50), index=True)

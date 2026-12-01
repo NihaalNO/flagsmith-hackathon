@@ -1,11 +1,12 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import ConfigDict, Field
 
 from app.core.lifecycle import LifecycleStatus
+from app.schemas.base import ApiModel
 
 
-class FlagCreate(BaseModel):
+class FlagCreate(ApiModel):
     name: str = Field(min_length=1, max_length=255)
     description: str | None = Field(default=None, max_length=1000)
     owner: str | None = None
@@ -22,7 +23,7 @@ class FlagCreate(BaseModel):
     )
 
 
-class FlagUpdate(BaseModel):
+class FlagUpdate(ApiModel):
     """Partial update. Only fields that are sent are changed."""
 
     description: str | None = Field(default=None, max_length=1000)
@@ -32,12 +33,17 @@ class FlagUpdate(BaseModel):
     enabled: bool | None = None
 
 
-class LifecycleTransition(BaseModel):
+class LifecycleTransition(ApiModel):
     status: LifecycleStatus
     reason: str | None = Field(default=None, max_length=1000)
 
 
-class FlagResponse(BaseModel):
+class LifecycleMove(ApiModel):
+    to: LifecycleStatus
+    forward: bool = Field(description="Later in the lifecycle (false: a step back)")
+
+
+class FlagResponse(ApiModel):
     id: str
     name: str
     description: str | None

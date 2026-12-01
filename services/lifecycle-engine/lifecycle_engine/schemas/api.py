@@ -30,13 +30,19 @@ class AnalyzeFlagRequest(_RepoRequest):
     configuration: FlagConfiguration | None = None
 
 
-class EvaluateLifecycleRequest(_RepoRequest):
+class FlagCaseRequest(_RepoRequest):
+    """One flag over the given repositories, with what the backend knows about it."""
+
     flag_name: str
     configuration: FlagConfiguration | None = None
     lifecycle: FlagLifecycle | None = None
     coverage: ConsumerCoverage | None = None
     policy: StalePolicy | None = None
     as_of: datetime | None = Field(default=None, description="Evaluation time; defaults to now.")
+
+
+class EvaluateLifecycleRequest(FlagCaseRequest):
+    pass
 
 
 class TransitionRequest(EngineModel):
@@ -64,15 +70,9 @@ class StaleDetectionResponse(EngineModel):
     counts: dict[StaleStatus, int]
 
 
-class CleanupPlanRequest(_RepoRequest):
-    flag_name: str
-    configuration: FlagConfiguration | None = None
-    lifecycle: FlagLifecycle | None = None
-    coverage: ConsumerCoverage | None = None
-    policy: StalePolicy | None = None
+class CleanupPlanRequest(FlagCaseRequest):
     include_patch: bool = Field(default=True, description="Generate a suggested patch when the flag is ready for cleanup.")
     use_llm: bool = True
-    as_of: datetime | None = None
 
 
 class CleanupPlanResponse(EngineModel):

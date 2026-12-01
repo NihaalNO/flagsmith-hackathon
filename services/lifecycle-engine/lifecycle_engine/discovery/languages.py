@@ -1,7 +1,7 @@
 """Language registry: maps file extensions to Tree-sitter grammars.
 
-To add a language, register a `LanguageSupport` with its grammar loader and the
-scanner class that understands that language's SDK usage patterns.
+The single source for which files are source code: the scanner, import resolution,
+symbol analysis and LLM-output validation all derive their extensions from here.
 """
 
 from __future__ import annotations
@@ -19,7 +19,6 @@ class LanguageSupport:
     name: str
     extensions: tuple[str, ...]
     loader: Callable[[], object]
-    family: str  # scanners are selected by family, e.g. "ecmascript"
 
 
 def _ts():
@@ -40,16 +39,24 @@ def _js():
     return m.language()
 
 
-LANGUAGES: list[LanguageSupport] = [
-    LanguageSupport("typescript", (".ts", ".mts", ".cts"), _ts, "ecmascript"),
-    LanguageSupport("tsx", (".tsx",), _tsx, "ecmascript"),
-    LanguageSupport("javascript", (".js", ".jsx", ".mjs", ".cjs"), _js, "ecmascript"),
-]
+TYPESCRIPT = LanguageSupport("typescript", (".ts", ".mts", ".cts"), _ts)
+TSX = LanguageSupport("tsx", (".tsx",), _tsx)
+JAVASCRIPT = LanguageSupport("javascript", (".js", ".jsx", ".mjs", ".cjs"), _js)
+LANGUAGES: list[LanguageSupport] = [TYPESCRIPT, TSX, JAVASCRIPT]
 
+SOURCE_EXTENSIONS: frozenset[str] = frozenset(ext for lang in LANGUAGES for ext in lang.extensions)
+# Order in which an extension-less relative import ('./cart') is resolved to a file.
+RESOLVE_EXTENSIONS: tuple[str, ...] = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts")
+# Files whose components can render JSX.
+JSX_EXTENSIONS: tuple[str, ...] = (".tsx", ".jsx")
 EXCLUDED_SUFFIXES = (".d.ts", ".min.js")
+
+assert set(RESOLVE_EXTENSIONS) == SOURCE_EXTENSIONS, "every source extension must have a resolution order"
+assert set(JSX_EXTENSIONS) <= SOURCE_EXTENSIONS
 
 
 def language_for_path(path: str) -> LanguageSupport | None:
+    """The language of a source file, or None for anything that is not scanned source."""
     lower = path.lower()
     if lower.endswith(EXCLUDED_SUFFIXES):
         return None
@@ -68,7 +75,3 @@ def _parser(name: str) -> Parser:
 
 def parse(source: bytes, lang: LanguageSupport) -> Tree:
     return _parser(lang.name).parse(source)
-
-
-def supported_extensions() -> set[str]:
-    return {ext for lang in LANGUAGES for ext in lang.extensions}

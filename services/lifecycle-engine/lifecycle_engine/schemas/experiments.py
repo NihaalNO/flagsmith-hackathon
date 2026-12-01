@@ -42,7 +42,7 @@ class VariantResult(EngineModel):
     exposures: int
     conversions: int
     conversion_rate: float | None
-    rate_ci_low: float | None = Field(description="95% Wilson interval for the rate.")
+    rate_ci_low: float | None = Field(description="Wilson interval for the rate at the design's confidence (1 - alpha).")
     rate_ci_high: float | None
     absolute_lift: float | None = Field(default=None, description="Treatment rate minus control rate.")
     relative_lift: float | None = None

@@ -2,27 +2,17 @@
 
 import { RefreshCw } from "lucide-react";
 import { useEffect, useRef } from "react";
-import { GithubMark } from "./github-mark";
 import { Button } from "@/components/ui/button";
+import { GithubMark } from "./github-mark";
+import { InstallAppButton } from "./install-app-button";
 import { useSession } from "./session";
+import { Wordmark } from "./wordmark";
 
 function Frame({ children }: { children: React.ReactNode }) {
   return (
     <main className="grid min-h-dvh place-items-center px-6">
       <div className="w-full max-w-md">{children}</div>
     </main>
-  );
-}
-
-export function Wordmark({ className = "" }: { className?: string }) {
-  // The same mark as the landing page: the initial on a small accent tile.
-  return (
-    <span className={`inline-flex items-center gap-2 font-medium tracking-tight ${className}`}>
-      <span aria-hidden className="grid size-[1em] place-items-center rounded-[4px] bg-primary text-[0.62em] font-semibold text-primary-foreground">
-        S
-      </span>
-      Seshat
-    </span>
   );
 }
 
@@ -61,17 +51,12 @@ export function InstallApp() {
         workspace; people in the same organization share it.
       </p>
       <div className="mt-8 flex flex-wrap gap-3">
-        {list?.install_url && (
-          <Button size="lg" className="gap-2" nativeButton={false}
-            render={<a href={list.install_url} target="_blank" rel="noreferrer" />}>
-            <GithubMark /> Install GitHub App
-          </Button>
-        )}
+        <InstallAppButton size="lg"><GithubMark /> Install GitHub App</InstallAppButton>
         <Button size="lg" variant="secondary" className="gap-2" onClick={refreshWorkspaces}>
           <RefreshCw className="size-4" aria-hidden /> I&apos;ve installed it
         </Button>
       </div>
-      {list?.warnings.map((w) => <p key={w} className="mt-4 text-sm text-[var(--stage-cleanup)]">{w}</p>)}
+      {list?.warnings.map((w) => <p key={w} className="mt-4 text-sm text-[var(--tone-bad)]">{w}</p>)}
       <button className="mt-10 text-sm text-muted-foreground underline-offset-4 hover:underline" onClick={signOut}>
         Sign out
       </button>

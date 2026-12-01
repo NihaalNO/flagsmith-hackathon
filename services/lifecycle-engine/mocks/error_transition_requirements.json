@@ -1,5 +1,4 @@
 {
-  "http_status": 422,
   "error": {
     "code": "transition_requirements_not_met",
     "message": "requirements not met for rolling_out -> fully_released",

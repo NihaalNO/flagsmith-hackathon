@@ -4,16 +4,13 @@ import json
 
 import httpx
 import pytest
+from lifecycle_engine import LLMUnavailableError
 
-from app.main import app
 from app.models.repository import Repository
+from app.services import engine
 from app.services.experiment_planner import clean_proposals, even_split, repo_digest
-from app.services.flagsmith import FlagsmithClient, get_flagsmith_client_factory
-from app.core.security import decrypt_secret
-from tests.conftest import WS_ID, TestingSession
-from tests.test_analysis import FakeGitHub, use_github
-from tests.test_flagsmith import GOOD_KEY, FakeFlagsmith
-from tests.test_github import make_tarball
+from tests.db import TestingSession
+from tests.fakes import FakeFlagsmith, FakeGitHub, add_flagsmith, add_repo, make_tarball, use_flagsmith, use_github
 
 REPO_FILES = {
     "README.md": "# Shop\nA tiny store.",
@@ -50,7 +47,7 @@ class FakeLLM:
     def complete_json(self, *, system, prompt, schema, context):
         self.prompts.append(prompt)
         if self.fail:
-            raise RuntimeError("rate limited")
+            raise LLMUnavailableError("rate limited")
         return self.output
 
 
@@ -72,20 +69,13 @@ class MVFlagsmith(FakeFlagsmith):
 
 @pytest.fixture()
 def setup(client, monkeypatch):
-    fs = MVFlagsmith()
-    app.dependency_overrides[get_flagsmith_client_factory] = lambda: (
-        lambda integ: FlagsmithClient(decrypt_secret(integ.encrypted_secret), transport=httpx.MockTransport(fs.handler)))
-    integ = client.post("/api/integrations", json={"provider": "flagsmith", "name": "Flagsmith",
-                                                   "api_token": GOOD_KEY}).json()
-    with TestingSession() as db:
-        repo = Repository(workspace_id=WS_ID, full_name="acme/web", name="web", default_branch="main",
-                          installation_id="42", flagsmith_project_id=6, flagsmith_integration_id=integ["id"])
-        db.add(repo)
-        db.commit()
-        repo_id = repo.id
+    fs = use_flagsmith(MVFlagsmith())
+    integ = add_flagsmith(client)
+    add_repo(flagsmith_project_id=6, flagsmith_integration_id=integ["id"])
+    repo_id = client.get("/api/repositories").json()[0]["id"]
     use_github(FakeGitHub(files=REPO_FILES))
     llm = FakeLLM()
-    monkeypatch.setattr("app.api.routes.experiments.llm_provider", lambda: llm)
+    monkeypatch.setattr(engine, "llm_provider", lambda: llm)
     return client, fs, llm, repo_id
 
 
@@ -105,10 +95,11 @@ def test_clean_proposals_normalises_and_drops_bad_ones():
     assert clean_proposals(LLM_OUTPUT, [], {"signup_button_copy"})[0]["flag_name"] == "pricing_default_plan"
 
 
-def test_even_split_adds_to_100():
-    assert even_split(1) == (50.0, [50.0])
-    control, shares = even_split(2)
-    assert round(control + sum(shares), 2) == 100 and shares == [33.33, 33.33]
+@pytest.mark.parametrize("n", [1, 2, 3])
+def test_even_split_gives_every_variant_the_same_share_and_adds_to_100(n):
+    control, shares = even_split(n)
+    assert len(shares) == n and len(set(shares)) == 1
+    assert round(control + sum(shares), 2) == 100 and abs(control - shares[0]) < 0.05
 
 
 def test_propose_reads_the_repo_and_creates_nothing(setup):
@@ -151,7 +142,7 @@ def test_launch_creates_multivariate_flags_and_running_experiments(setup):
 
     # Launching the same proposal again fails for that flag only.
     again = client.post(f"/api/repositories/{repo_id}/experiments/launch", json={"proposals": proposals[:1]})
-    assert again.status_code == 502 and "already exists" in again.json()["detail"]
+    assert again.status_code == 409 and "already exists" in again.json()["detail"]   # a name conflict, not an upstream failure
 
 
 def test_launch_as_draft(setup):
@@ -166,7 +157,7 @@ def test_llm_failure_and_missing_llm(setup, monkeypatch):
     llm.fail = True
     r = client.post(f"/api/repositories/{repo_id}/experiment-proposals")
     assert r.status_code == 502 and "rate limited" in r.json()["detail"]
-    monkeypatch.setattr("app.api.routes.experiments.llm_provider", lambda: None)
+    monkeypatch.setattr(engine, "llm_provider", lambda: None)
     r = client.post(f"/api/repositories/{repo_id}/experiment-proposals")
     assert r.status_code == 503
 
@@ -183,3 +174,14 @@ def test_repo_without_flagsmith_project_explains_how_to_fix(setup):
                   "control": {"key": "control", "value": "a"}, "variants": [{"key": "b", "value": "b"}]}]
     r = client.post(f"/api/repositories/{repo_id}/experiments/launch", json={"proposals": proposals})
     assert r.status_code == 400 and "Repositories page" in r.json()["detail"], r.text
+
+
+def test_a_proposal_that_cant_become_an_experiment_creates_nothing_in_flagsmith(setup):
+    client, fs, llm, repo_id = setup
+    proposals = client.post(f"/api/repositories/{repo_id}/experiment-proposals").json()["proposals"]
+    bad = {**proposals[0], "flag_name": "same_values", "variants": [{"key": "b", "value": proposals[0]["control"]["value"]}]}
+    r = client.post(f"/api/repositories/{repo_id}/experiments/launch", json={"proposals": [bad, proposals[1]]})
+    assert r.status_code == 201, r.text
+    assert [x["flag_name"] for x in r.json()["launched"]] == [proposals[1]["flag_name"]]
+    assert r.json()["errors"][0].startswith("same_values:")
+    assert [f["name"] for f in fs.repo_features] == [proposals[1]["flag_name"]]

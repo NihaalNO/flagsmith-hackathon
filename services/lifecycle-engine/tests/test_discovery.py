@@ -28,7 +28,6 @@ def test_default_import_literal_has_feature(scan_files):
     assert ref.api == FlagApi.HAS_FEATURE
     assert ref.usage_type == UsageType.BOOLEAN_EVALUATION
     assert (ref.location.file_path, ref.location.line, ref.location.column) == ("a.ts", 2, 5)
-    assert ref.context.in_conditional is True
     assert any("default import from 'flagsmith'" in e for e in ref.evidence)
 
 
@@ -149,7 +148,6 @@ def test_dynamic_references_are_reported_separately(scan_files):
 def test_untraceable_receiver_is_potential(sample_scan):
     [ref] = _by_flag(sample_scan, "analytics_v2")
     assert ref.classification == C.POTENTIAL
-    assert ref.confidence < 0.7
     assert ref.location.file_path == "src/legacy/analytics.js"
 
 

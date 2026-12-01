@@ -131,7 +131,8 @@ and possibly-matching dynamic references. `VerificationResult` has a model valid
 * `agents/verdict.py::assess_flag` labels a flag `active`/`inactive`/`unknown` and
   `useful`/`not_useful`/`uncertain` from the same evidence as stale detection, plus experiment
   status. Rules, not the LLM, decide the labels; every reason carries evidence ids. The optional LLM
-  explanation reuses the planner's `LLMPlanNarrative` schema and `validate_narrative`.
+  explanation uses its own `LLMNarrative` schema (summary + statements) and goes through the same
+  `agents/narrative.py::narrate` call-and-validate step as the planner.
 * `experiments/stats.py::analyze_experiment` is pure standard-library statistics for conversion
   metrics (fixed horizon): Wilson intervals, two-proportion z-test, Holm correction, Wald lift
   interval, Beta-posterior probability to beat control, chi-square SRM check, planned sample size.

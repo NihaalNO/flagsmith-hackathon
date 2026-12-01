@@ -1,4 +1,5 @@
 from datetime import datetime
+from enum import StrEnum
 
 from sqlalchemy import JSON, DateTime, Float, ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
@@ -6,6 +7,16 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core.database import Base
 from app.core.tenancy import TenantScoped
 from app.models.base import new_id, utc_now
+
+
+class ExperimentStatus(StrEnum):
+    DRAFT = "draft"
+    RUNNING = "running"
+    STOPPED = "stopped"
+    CONCLUDED = "concluded"
+
+
+CONTROL_KEY = "control"  # the variant key of the control, in experiments FlagPilot builds
 
 
 class Experiment(TenantScoped, Base):
@@ -24,7 +35,7 @@ class Experiment(TenantScoped, Base):
     variants: Mapped[list] = mapped_column(JSON, default=list)
     minimum_detectable_effect: Mapped[float] = mapped_column(Float, default=0.1)
     alpha: Mapped[float] = mapped_column(Float, default=0.05)
-    status: Mapped[str] = mapped_column(String(20), default="draft", index=True)  # draft|running|stopped|concluded
+    status: Mapped[str] = mapped_column(String(20), default=ExperimentStatus.DRAFT, index=True)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     stopped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     concluded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

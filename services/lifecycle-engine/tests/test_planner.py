@@ -11,8 +11,10 @@ from lifecycle_engine.discovery.scanner import CodebaseSnapshot
 from lifecycle_engine.policies.stale_detector import StaleFlagDetector
 from lifecycle_engine.schemas.flags import ConsumerCoverage, DynamicReferenceReview
 from lifecycle_engine.schemas.lifecycle import ApprovalRole
-from lifecycle_engine.schemas.planning import LLMStatus, RecommendedAction, RiskLevel, StatementType
-from lifecycle_engine.schemas.stale import StaleStatus
+from lifecycle_engine.schemas.planning import LLMPlanNarrative, LLMStatus, RecommendedAction, RiskLevel, StatementType
+from lifecycle_engine.schemas.common import EvidenceDirection
+from lifecycle_engine.schemas.planning import EvidenceRefKind
+from lifecycle_engine.schemas.stale import EvidenceItem, StaleSignal, StaleStatus
 
 from tests.builders import NOW, sample_configs
 
@@ -23,12 +25,12 @@ def ctx():
 
     targets = [CHECKOUT, PRICING]
     cfg = sample_configs()["new_checkout"]
-    analysis = CodeIntelligence.from_targets(targets).analyze("new_checkout", cfg)
+    analysis = CodeIntelligence(CodebaseSnapshot(targets)).analyze("new_checkout", cfg)
     review = DynamicReferenceReview(reference_id=analysis.unresolved_dynamic_references[0].id, reviewed_by="lead",
                                     reviewed_at=NOW, excluded_flags=["new_checkout"])
     stale = StaleFlagDetector().evaluate("new_checkout", config=cfg, analysis=analysis, now=NOW,
                                          coverage=ConsumerCoverage(all_consumers_scanned=True, dynamic_reference_reviews=[review]))
-    patch = PatchGenerator(targets).generate("new_checkout", stale.cleanup_direction)
+    patch = PatchGenerator(CodebaseSnapshot(targets)).generate("new_checkout", stale.cleanup_direction)
     return {"targets": targets, "analysis": analysis, "stale": stale, "patch": patch}
 
 
@@ -50,6 +52,25 @@ def test_deterministic_plan_without_llm(ctx):
         if s.type == StatementType.FACT:
             assert s.evidence_ids
     assert any("2 repositories" in r.description for r in plan.risk.items)
+
+
+def test_stale_signals_are_structured_evidence(ctx):
+    plan = CleanupPlanner().plan(analysis=ctx["analysis"], stale=ctx["stale"], patch=ctx["patch"])
+    signals = [e for e in plan.evidence if e.kind == EvidenceRefKind.STALE_SIGNAL]
+    assert {e.signal for e in signals} == {e.kind for e in ctx["stale"].evidence}
+    supporting = {e.id for e in signals if e.direction == EvidenceDirection.SUPPORTS}
+    facts = {i for s in plan.statements if s.type == StatementType.FACT for i in s.evidence_ids}
+    assert supporting and supporting <= facts
+
+
+def test_archived_claim_is_allowed_only_when_evidence_shows_it(ctx):
+    claim = {"reasoning_summary": "The flag is archived in Flagsmith.", "statements": []}
+    stale = ctx["stale"]
+    archived = stale.model_copy(update={"evidence": [*stale.evidence, EvidenceItem(
+        id="ev_archived", kind=StaleSignal.ARCHIVED, source="flagsmith", description="flag is already archived in Flagsmith")]})
+    assert CleanupPlanner(MockLLMProvider(response=claim)).plan(analysis=ctx["analysis"], stale=stale).llm.status \
+        == LLMStatus.REJECTED_INVALID_OUTPUT
+    assert CleanupPlanner(MockLLMProvider(response=claim)).plan(analysis=ctx["analysis"], stale=archived).llm.status == LLMStatus.USED
 
 
 def test_mock_llm_output_is_used_when_valid(ctx):
@@ -78,7 +99,8 @@ def test_llm_cannot_invent_paths_locations_or_claims(ctx, bad, needle):
     assert plan.llm.status == LLMStatus.REJECTED_INVALID_OUTPUT
     assert any(needle in e for e in plan.llm.validation_errors), plan.llm.validation_errors
     # deterministic narrative used instead
-    assert plan.reasoning_summary.startswith("'new_checkout' is assessed")
+    deterministic = CleanupPlanner().plan(analysis=ctx["analysis"], stale=ctx["stale"], patch=ctx["patch"])
+    assert (plan.reasoning_summary, plan.statements) == (deterministic.reasoning_summary, deterministic.statements)
 
 
 @pytest.mark.parametrize("text", [
@@ -87,8 +109,8 @@ def test_llm_cannot_invent_paths_locations_or_claims(ctx, bad, needle):
     "Retirement must wait until verification passes and the pull request is merged into main.",
 ])
 def test_negated_or_conditional_claims_are_allowed(text):
-    n, errors = validate_narrative({"reasoning_summary": text, "statements": []},
-                                   evidence_ids=set(), locations={}, stale_status=StaleStatus.READY_FOR_CLEANUP)
+    n, errors = validate_narrative({"reasoning_summary": text, "statements": []}, LLMPlanNarrative,
+                                   evidence=[], locations={}, stale_status=StaleStatus.READY_FOR_CLEANUP)
     assert errors == [] and n is not None
 
 
@@ -98,8 +120,8 @@ def test_negated_or_conditional_claims_are_allowed(text):
     ("Review done; it is safe to delete.", "claims safety"),
 ])
 def test_negation_in_another_sentence_does_not_excuse_a_claim(text, needle):
-    n, errors = validate_narrative({"reasoning_summary": text, "statements": []},
-                                   evidence_ids=set(), locations={}, stale_status=StaleStatus.READY_FOR_CLEANUP)
+    n, errors = validate_narrative({"reasoning_summary": text, "statements": []}, LLMPlanNarrative,
+                                   evidence=[], locations={}, stale_status=StaleStatus.READY_FOR_CLEANUP)
     assert n is None and any(needle in e for e in errors), errors
     assert any('"' in e for e in errors)  # offending sentence is quoted for review
 
@@ -124,14 +146,11 @@ def test_unavailable_llm_does_not_break_planning_or_analysis(ctx):
     plan = CleanupPlanner(_Exploding()).plan(analysis=ctx["analysis"], stale=ctx["stale"], patch=ctx["patch"])
     assert plan.llm.status == LLMStatus.UNAVAILABLE and plan.llm.error == "network down"
     assert plan.recommended_action == RecommendedAction.PREPARE_CLEANUP_PATCH and plan.statements
-    # deterministic discovery/analysis never touches the provider
-    snap = CodebaseSnapshot(ctx["targets"])
-    assert snap.scan.summary.confirmed > 0
 
 
 def test_not_ready_flag_gets_no_patch_and_owner_review(sample_targets):
     cfg = sample_configs()["legacy_search"]
-    a = CodeIntelligence.from_targets(sample_targets).analyze("legacy_search", cfg)
+    a = CodeIntelligence(CodebaseSnapshot(sample_targets)).analyze("legacy_search", cfg)
     stale = StaleFlagDetector().evaluate("legacy_search", config=cfg, analysis=a, now=NOW)
     plan = CleanupPlanner().plan(analysis=a, stale=stale)
     assert plan.recommended_action == RecommendedAction.REQUEST_OWNER_REVIEW

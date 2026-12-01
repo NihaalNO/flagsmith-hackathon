@@ -9,34 +9,12 @@ os.environ.setdefault("SUPABASE_URL", "https://test-project.supabase.co")
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
 from app import models  # noqa: F401
-from app.core.auth import CurrentUser, current_actor, get_current_user
+from app.core.auth import get_current_user
 from app.core.database import Base, get_db
 from app.main import app
-
-# Tests use an in-memory SQLite DB so they never touch Supabase.
-engine = create_engine(
-    "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
-)
-TestingSession = sessionmaker(bind=engine, autoflush=False, autocommit=False)
-
-
-WS_ID = "ws-acme"
-
-
-def seed_workspace(ws_id=WS_ID, installation_id="42", login="acme", members=("user-1", "gh-user-1")):
-    from app.models.workspace import Workspace, WorkspaceMember
-    with TestingSession() as db:
-        db.add(Workspace(id=ws_id, installation_id=installation_id, name=login, github_account_id="900",
-                         github_account_login=login, github_account_type="Organization"))
-        for uid in members:
-            db.add(WorkspaceMember(workspace_id=ws_id, user_id=uid, role="member"))
-        db.commit()
-
+from tests.db import TestingSession, engine, seed_workspace, sign_in_as
 
 @pytest.fixture()
 def client():
@@ -50,13 +28,8 @@ def client():
         finally:
             db.close()
 
-    async def override_user():
-        current_actor.set("tester@example.com")
-        return CurrentUser(id="user-1", email="tester@example.com", role="authenticated",
-                           github_id="1001", github_login="tester")
-
     app.dependency_overrides[get_db] = override_get_db
-    app.dependency_overrides[get_current_user] = override_user
+    sign_in_as("user-1", "tester@example.com", github_id="1001", github_login="tester")
     with TestClient(app) as c:
         yield c
     app.dependency_overrides.clear()
@@ -68,3 +41,17 @@ def anon_client(client):
     """Same app, but with real token checking (no auth override)."""
     app.dependency_overrides.pop(get_current_user, None)
     return client
+
+
+@pytest.fixture()
+def gh(client):
+    """Fake GitHub App (installation 42, repo acme/web with plain-text flag mentions)."""
+    from tests.fakes import FakeGitHub, use_github
+    return use_github(FakeGitHub())
+
+
+@pytest.fixture()
+def fake(client):
+    """Fake Flagsmith (project 5 "web-app" with new_checkout and dark_mode)."""
+    from tests.fakes import FakeFlagsmith, use_flagsmith
+    return use_flagsmith(FakeFlagsmith())

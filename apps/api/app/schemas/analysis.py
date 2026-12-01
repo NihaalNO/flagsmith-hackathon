@@ -1,20 +1,22 @@
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, Field
+from lifecycle_engine import Activity, FlagVerdict, StaleStatus, Usefulness
+from pydantic import ConfigDict, Field
+from app.schemas.base import ApiModel
 
 
-class AnalysisRepository(BaseModel):
+class AnalysisRepository(ApiModel):
     full_name: str
     commit_sha: str
 
 
-class FlagAnalysisSummary(BaseModel):
+class FlagAnalysisSummary(ApiModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: str
     flag_id: str
     engine_version: str
-    stale_status: str = Field(description="not_stale | insufficient_evidence | potentially_stale | ready_for_cleanup | safe_to_retire")
+    stale_status: StaleStatus
     stale_confidence: float
     cleanup_direction: str
     suggested_state: str = Field(description="Lifecycle state the engine suggests. A recommendation only; never applied.")
@@ -23,8 +25,8 @@ class FlagAnalysisSummary(BaseModel):
     potential_references: int
     dynamic_references: int
     llm_status: str
-    activity: str | None = Field(default=None, description="active | inactive | unknown (null for older analyses)")
-    usefulness: str | None = Field(default=None, description="useful | not_useful | uncertain")
+    activity: Activity | None = Field(default=None, description="null for analyses older than verdicts")
+    usefulness: Usefulness | None = None
     verdict_confidence: float | None = None
     created_by: str | None
     created_at: datetime
@@ -32,16 +34,18 @@ class FlagAnalysisSummary(BaseModel):
 
 class FlagAnalysisResponse(FlagAnalysisSummary):
     repositories: list[AnalysisRepository]
+    verdict: FlagVerdict | None = Field(description="Is the flag active, and is it still useful (null for older analyses)")
+    data_notes: list[str] = Field(description="What the evidence is based on, and what is approximated or missing")
     result: dict = Field(description=(
         "Full engine output: analysis, stale_finding, lifecycle_evaluation, cleanup_plan, patch, "
         "flag_configuration, scan_errors. Field guide: services/lifecycle-engine/docs/api-contract.md"))
 
 
-class AnalyzeRequest(BaseModel):
+class AnalyzeRequest(ApiModel):
     use_llm: bool = Field(default=True, description="Use the configured LLM provider for the plan narrative, if any.")
 
 
-class FlagEnvironmentStateResponse(BaseModel):
+class FlagEnvironmentStateResponse(ApiModel):
     model_config = ConfigDict(from_attributes=True)
 
     flagsmith_environment_id: int
@@ -56,11 +60,15 @@ class FlagEnvironmentStateResponse(BaseModel):
     synced_at: datetime
 
 
-class FlagVerdictSummary(BaseModel):
+class FlagVerdictSummary(ApiModel):
+    """The verdict columns of a FlagAnalysis row."""
+
+    model_config = ConfigDict(from_attributes=True)
+
     flag_id: str
-    analysis_id: str
-    activity: str | None
-    usefulness: str | None
-    confidence: float | None
-    stale_status: str
-    analyzed_at: datetime
+    analysis_id: str = Field(validation_alias="id")
+    activity: Activity | None
+    usefulness: Usefulness | None
+    confidence: float | None = Field(validation_alias="verdict_confidence")
+    stale_status: StaleStatus
+    analyzed_at: datetime = Field(validation_alias="created_at")

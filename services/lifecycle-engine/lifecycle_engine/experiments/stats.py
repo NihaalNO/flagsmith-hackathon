@@ -94,9 +94,16 @@ def chi_square_sf(chi2: float, df: int) -> float:
     return gamma_q(df / 2.0, chi2 / 2.0)
 
 
-def wilson_interval(conversions: int, n: int, z: float = 1.959963984540054) -> tuple[float, float] | tuple[None, None]:
+def two_sided_z(alpha: float) -> float:
+    """Critical value of a two-sided (1 - alpha) interval."""
+    return normal_ppf(1 - alpha / 2)
+
+
+def wilson_interval(conversions: int, n: int, alpha: float = 0.05) -> tuple[float, float] | tuple[None, None]:
+    """(1 - alpha) Wilson score interval for a conversion rate."""
     if n == 0:
         return None, None
+    z = two_sided_z(alpha)
     p = conversions / n
     denom = 1 + z * z / n
     centre = (p + z * z / (2 * n)) / denom
@@ -118,7 +125,7 @@ def lift_interval(c1: int, n1: int, c2: int, n2: int, alpha: float) -> tuple[flo
     """Wald interval for p2 - p1 (unpooled)."""
     p1, p2 = c1 / n1, c2 / n2
     se = math.sqrt(p1 * (1 - p1) / n1 + p2 * (1 - p2) / n2)
-    z = normal_ppf(1 - alpha / 2)
+    z = two_sided_z(alpha)
     d = p2 - p1
     return d - z * se, d + z * se
 
@@ -141,7 +148,7 @@ def required_sample_size(baseline: float, relative_mde: float, alpha: float, pow
     p2 = min(baseline * (1 + relative_mde), 0.9999)
     if not 0 < p1 < 1 or p2 <= p1:
         return None
-    z_a = normal_ppf(1 - alpha / 2)
+    z_a = two_sided_z(alpha)
     z_b = normal_ppf(power)
     p_bar = (p1 + p2) / 2
     n = (z_a * math.sqrt(2 * p_bar * (1 - p_bar)) + z_b * math.sqrt(p1 * (1 - p1) + p2 * (1 - p2))) ** 2 / (p2 - p1) ** 2
@@ -195,7 +202,6 @@ def analyze_experiment(variants: list[VariantInput], design: ExperimentDesign | 
     for v in variants:
         if v.conversions > v.exposures:
             warnings.append(f"'{v.key}' has more conversions than exposures; conversions are capped at exposures")
-    control = controls[0]
     clean = [v.model_copy(update={"conversions": min(v.conversions, v.exposures)}) for v in variants]
     control = next(v for v in clean if v.is_control)
     treatments = [v for v in clean if not v.is_control]
@@ -210,7 +216,7 @@ def analyze_experiment(variants: list[VariantInput], design: ExperimentDesign | 
     results: dict[str, VariantResult] = {}
     raw_p: list[float] = []
     for v in clean:
-        lo, hi = wilson_interval(v.conversions, v.exposures)
+        lo, hi = wilson_interval(v.conversions, v.exposures, design.alpha)
         results[v.key] = VariantResult(
             key=v.key, is_control=v.is_control, exposures=v.exposures, conversions=v.conversions,
             conversion_rate=(v.conversions / v.exposures) if v.exposures else None,

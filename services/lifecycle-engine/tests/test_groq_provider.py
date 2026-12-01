@@ -20,19 +20,20 @@ from lifecycle_engine.agents.llm import (
 )
 from lifecycle_engine.agents.planner import CleanupPlanner
 from lifecycle_engine.analyzers.code_intelligence import CodeIntelligence
+from lifecycle_engine.discovery.scanner import CodebaseSnapshot
 from lifecycle_engine.policies.stale_detector import StaleFlagDetector
 from lifecycle_engine.schemas.planning import LLMStatus
 
 from tests.builders import NOW, sample_configs
-from tests.test_openai_compatible_provider import SCHEMA, _FakeOpenAI, completion, fake_post, fake_server  # noqa: F401
+from tests.fake_openai import SCHEMA, fake_post
 
 
 def test_defaults_to_groq_url_and_flagship_model():
     calls = []
     p = GroqProvider(api_key="gsk_test", post=fake_post(calls=calls))
     assert p.complete_json(system="S", prompt="P", schema=SCHEMA, context={}) == {"a": 1}
-    assert (p.name, p.model) == ("groq", GROQ_DEFAULT_MODEL) == ("groq", "openai/gpt-oss-120b")
-    assert calls[0]["url"] == f"{GROQ_BASE_URL}/chat/completions" == "https://api.groq.com/openai/v1/chat/completions"
+    assert (p.name, p.model) == ("groq", GROQ_DEFAULT_MODEL)
+    assert calls[0]["url"] == f"{GROQ_BASE_URL}/chat/completions"
     assert calls[0]["headers"]["Authorization"] == "Bearer gsk_test"
     assert calls[0]["body"]["response_format"]["type"] == "json_schema"
 
@@ -88,7 +89,7 @@ def test_provider_from_env(monkeypatch):
     p = provider_from_env()
     assert isinstance(p, GroqProvider)
     assert (p.model, p.endpoint, p.api_key, p.json_mode) == (
-        "openai/gpt-oss-120b", "https://api.groq.com/openai/v1/chat/completions", "gsk_from_groq_var", "json_schema")
+        GROQ_DEFAULT_MODEL, f"{GROQ_BASE_URL}/chat/completions", "gsk_from_groq_var", "json_schema")
     monkeypatch.setenv("FLAGPILOT_LLM_API_KEY", "gsk_flagpilot")   # takes precedence
     monkeypatch.setenv("FLAGPILOT_LLM_MODEL", "llama-3.3-70b-versatile")
     p = provider_from_env()
@@ -101,18 +102,18 @@ def test_provider_from_env(monkeypatch):
 
 def _legacy_search_case(targets):
     cfg = sample_configs()["legacy_search"]
-    analysis = CodeIntelligence.from_targets(targets).analyze("legacy_search", cfg)
+    analysis = CodeIntelligence(CodebaseSnapshot(targets)).analyze("legacy_search", cfg)
     return analysis, StaleFlagDetector().evaluate("legacy_search", config=cfg, analysis=analysis, now=NOW)
 
 
-def test_planner_end_to_end_against_fake_groq(fake_server, sample_targets):  # noqa: F811
+def test_planner_end_to_end_against_fake_groq(fake_openai, sample_targets):
     analysis, stale = _legacy_search_case(sample_targets)
-    _FakeOpenAI.reply = {"reasoning_summary": "Narrative from Groq.", "statements": []}
-    p = GroqProvider(model="llama-3.3-70b-versatile", api_key="gsk_local", base_url=fake_server)
+    fake_openai.reply = {"reasoning_summary": "Narrative from Groq.", "statements": []}
+    p = GroqProvider(model="llama-3.3-70b-versatile", api_key="gsk_local", base_url=fake_openai.url)
     plan = CleanupPlanner(p).plan(analysis=analysis, stale=stale)
     assert plan.llm.status == LLMStatus.USED and plan.llm.provider == "groq"
     assert plan.llm.model == "llama-3.3-70b-versatile" and plan.reasoning_summary == "Narrative from Groq."
-    [req] = _FakeOpenAI.received
+    [req] = fake_openai.received
     assert req["auth"] == "Bearer gsk_local" and req["body"]["response_format"] == {"type": "json_object"}
 
 

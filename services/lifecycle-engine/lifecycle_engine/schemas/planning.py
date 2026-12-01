@@ -6,11 +6,11 @@ from datetime import datetime
 from enum import Enum
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, model_validator
 
-from .common import EngineModel, MissingEvidence, SourceSpan, utcnow
+from .common import EngineModel, EvidenceDirection, SourceSpan, utcnow
 from .lifecycle import ApprovalRole, LifecycleState
-from .stale import CleanupDirection, StaleStatus
+from .stale import CleanupDirection, MissingEvidence, StaleSignal, StaleStatus
 
 
 class RecommendedAction(str, Enum):
@@ -33,11 +33,54 @@ class ReasonedStatement(EngineModel):
     evidence_ids: list[str] = Field(default_factory=list)
 
 
+class EvidenceRefKind(str, Enum):
+    CODE_REFERENCE = "code_reference"
+    DYNAMIC_REFERENCE = "dynamic_reference"
+    BRANCH = "branch"
+    RELATED_SYMBOL = "related_symbol"
+    RELATED_TEST = "related_test"
+    ANALYSIS_FINDING = "analysis_finding"
+    STALE_SIGNAL = "stale_signal"        # one item of the stale assessment (see `signal`, `direction`)
+    BLOCKER = "blocker"
+    MISSING_EVIDENCE = "missing_evidence"
+    PATCH_EDIT = "patch_edit"
+    MANUAL_STEP = "manual_step"
+
+
 class EvidenceRef(EngineModel):
+    """One citable fact of an evidence packet. Structured fields carry what the planner and
+    the LLM need (what kind of fact, which stale signal, for or against); `summary` is prose."""
+
     id: str
-    kind: str
+    kind: EvidenceRefKind
     summary: str
     location: SourceSpan | None = None
+    signal: StaleSignal | None = Field(default=None, description="For stale_signal evidence: what it is about.")
+    direction: EvidenceDirection | None = Field(default=None, description="For stale_signal evidence: for or against staleness.")
+    is_hypothesis: bool = Field(default=False, description="For analysis findings that depend on assumptions.")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _accept_legacy_encoding(cls, data):
+        """Evidence stored before these fields existed encoded them in text ('stale:<signal>'
+        kinds, '[supports] ' / '[hypothesis] ' summary prefixes). Read it into the fields."""
+        if not isinstance(data, dict) or not isinstance(data.get("kind"), str):
+            return data
+        data = dict(data)
+        summary = data.get("summary") or ""
+        if data["kind"].startswith("stale:"):
+            data["signal"] = data["kind"].removeprefix("stale:")
+            data["kind"] = EvidenceRefKind.STALE_SIGNAL.value
+            head, sep, rest = summary.partition("] ")
+            if sep and head.startswith("[") and head[1:] in {d.value for d in EvidenceDirection}:
+                data["direction"], data["summary"] = head[1:], rest
+        elif data["kind"] == EvidenceRefKind.ANALYSIS_FINDING.value and summary.startswith("[hypothesis] "):
+            data["is_hypothesis"], data["summary"] = True, summary.removeprefix("[hypothesis] ")
+        return data
+
+    def for_llm(self) -> dict:
+        """The JSON the LLM sees: only the fields that say something about this fact."""
+        return self.model_dump(mode="json", exclude_none=True, exclude_defaults=True)
 
 
 class ProposedChange(EngineModel):
@@ -51,9 +94,15 @@ class ProposedChange(EngineModel):
 
 
 class RiskLevel(str, Enum):
+    """Declaration order is the severity order (`rank`)."""
+
     LOW = "low"
     MEDIUM = "medium"
     HIGH = "high"
+
+    @property
+    def rank(self) -> int:
+        return list(RiskLevel).index(self)
 
 
 class RiskItem(EngineModel):
@@ -69,7 +118,7 @@ class RiskAssessment(EngineModel):
 
 
 class VerificationRequirement(EngineModel):
-    kind: str = Field(description="'tests', 'static_check', 'rescan' or 'manual_review'.")
+    kind: Literal["tests", "static_check", "rescan", "manual_review"]
     description: str
     repository: str | None = None
     target: str | None = None
@@ -116,7 +165,7 @@ class CleanupPlan(EngineModel):
     created_at: datetime = Field(default_factory=utcnow)
 
 
-# --- The only structure an LLM is allowed to return -------------------------------
+# --- The only structures an LLM is allowed to return ------------------------------
 
 class LLMRisk(EngineModel):
     level: RiskLevel
@@ -125,10 +174,15 @@ class LLMRisk(EngineModel):
     mitigation: str | None = None
 
 
-class LLMPlanNarrative(EngineModel):
-    """Narrative the LLM may contribute. It cannot add changes, files or states."""
+class LLMNarrative(EngineModel):
+    """Explanation the LLM may contribute (used for verdicts). It cannot add facts, files or states."""
 
     reasoning_summary: str
     statements: list[ReasonedStatement]
+
+
+class LLMPlanNarrative(LLMNarrative):
+    """Narrative the LLM may contribute to a cleanup plan. It cannot add changes, files or states."""
+
     risks: list[LLMRisk] = Field(default_factory=list)
     patch_rationale: str | None = None

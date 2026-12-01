@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 
 from lifecycle_engine.analyzers.code_intelligence import CodeIntelligence
+from lifecycle_engine.discovery.scanner import CodebaseSnapshot
 from lifecycle_engine.schemas.lifecycle import (
     ApprovalRole as R,
     EvidenceKind as E,
@@ -17,7 +18,10 @@ from lifecycle_engine.state_machine.machine import (
     TransitionRequirementsError,
 )
 
-from tests.builders import NOW, approval, ev, released_config, sample_configs
+from lifecycle_engine.schemas.flags import ConfigChange
+from lifecycle_engine.schemas.stale import StalePolicy
+
+from tests.builders import NOW, approval, days_ago, ev, released_config, sample_configs
 
 M = LifecycleStateMachine()
 
@@ -114,7 +118,7 @@ def test_verification_and_merge_evidence_must_reference_artifacts():
 
 
 def test_zero_references_alone_cannot_retire():
-    with pytest.raises((TransitionRequirementsError, InvalidTransitionError)):
+    with pytest.raises(TransitionRequirementsError):
         M.transition(lc(S.CLEANUP_IN_PROGRESS), S.RETIRED, actor="a", reason="no refs",
                      evidence=[ev(E.NO_REMAINING_REFERENCES, "code_scan")], approvals=RETIRE_APPROVALS)
     for start in S:
@@ -159,7 +163,7 @@ def test_rollback_requires_reason_evidence():
 
 def test_evaluation_is_only_a_recommendation(sample_targets):
     cfg = sample_configs()["new_checkout"]
-    analysis = CodeIntelligence.from_targets(sample_targets).analyze("new_checkout", cfg)
+    analysis = CodeIntelligence(CodebaseSnapshot(sample_targets)).analyze("new_checkout", cfg)
     record = lc(S.ROLLING_OUT)
     result = evaluate_lifecycle("new_checkout", lifecycle=record, config=cfg, analysis=analysis, now=NOW)
     assert result.is_recommendation is True
@@ -171,6 +175,22 @@ def test_evaluation_is_only_a_recommendation(sample_targets):
     assert record.state == S.ROLLING_OUT  # nothing applied
 
 
+def test_rollout_stability_ignores_non_production_changes():
+    cfg = released_config(recent_changes=[ConfigChange(at=days_ago(1), environment="staging", description="staging toggle")])
+    result = evaluate_lifecycle("f", lifecycle=lc(S.ROLLING_OUT), config=cfg, analysis=None, now=NOW)
+    assert E.ROLLOUT_STABLE in {e.kind for e in result.available_evidence}
+    cfg = released_config(recent_changes=[ConfigChange(at=days_ago(1), environment="production", description="prod toggle")])
+    result = evaluate_lifecycle("f", lifecycle=lc(S.ROLLING_OUT), config=cfg, analysis=None, now=NOW)
+    assert E.ROLLOUT_STABLE not in {e.kind for e in result.available_evidence}
+
+
+def test_stable_window_comes_from_the_policy():
+    cfg = released_config()  # production unchanged for 100 days
+    strict = evaluate_lifecycle("f", lifecycle=lc(S.ROLLING_OUT), config=cfg, analysis=None, now=NOW,
+                                policy=StalePolicy(stable_config_days=365))
+    assert E.ROLLOUT_STABLE not in {e.kind for e in strict.available_evidence}
+
+
 def test_evaluation_never_suggests_retired_or_cleanup_in_progress():
     cfg = released_config(is_archived=True)
     result = evaluate_lifecycle("f", lifecycle=lc(S.READY_FOR_CLEANUP), config=cfg, analysis=None, now=NOW)
@@ -178,7 +198,7 @@ def test_evaluation_never_suggests_retired_or_cleanup_in_progress():
     assert any("never infers 'retired'" in w for w in result.warnings)
 
 
-def test_evaluation_partial_rollout(sample_targets):
+def test_evaluation_partial_rollout():
     cfg = sample_configs()["dark_mode"]
     r = evaluate_lifecycle("dark_mode", lifecycle=None, config=cfg, analysis=None, now=NOW)
     assert r.suggested_state == S.ROLLING_OUT and r.current_state == S.CREATED

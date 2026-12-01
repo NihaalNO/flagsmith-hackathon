@@ -4,35 +4,19 @@ Clients send `Authorization: Bearer <access_token>`. Tokens are verified with th
 project's public signing keys (JWKS), so no shared secret is stored here.
 """
 
-from contextvars import ContextVar
-from dataclasses import dataclass
-
 import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from starlette.concurrency import run_in_threadpool
 
 from app.core.config import settings
+from app.core.context import CurrentUser, current_actor
 
 ISSUER = f"{settings.supabase_url.rstrip('/')}/auth/v1"
 AUDIENCE = "authenticated"
 
 _jwks = jwt.PyJWKClient(f"{ISSUER}/.well-known/jwks.json", cache_keys=True, lifespan=3600)
 _bearer = HTTPBearer(auto_error=False, description="Supabase Auth access token")
-
-# Who is making the current request; read by the audit service.
-current_actor: ContextVar[str | None] = ContextVar("current_actor", default=None)
-
-
-@dataclass(frozen=True)
-class CurrentUser:
-    id: str
-    email: str | None
-    role: str | None
-    # From the GitHub login (Supabase user_metadata); used to decide workspace access.
-    github_id: str | None = None
-    github_login: str | None = None
-
 
 def decode_token(token: str) -> dict:
     signing_key = _jwks.get_signing_key_from_jwt(token).key

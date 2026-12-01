@@ -9,6 +9,9 @@ from app.core.lifecycle import LifecycleStatus
 from app.models.base import new_id, utc_now
 
 
+MULTIVARIATE = "MULTIVARIATE"  # Flagsmith's feature type for flags with variants
+
+
 class Flag(TenantScoped, Base):
     __tablename__ = "flags"
     # Names are unique per Flagsmith project (each repo gets its own project).
@@ -48,3 +51,7 @@ class Flag(TenantScoped, Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, onupdate=utc_now
     )
+
+    @property
+    def is_multivariate(self) -> bool:
+        return (self.flagsmith_type or "").upper() == MULTIVARIATE

@@ -2,17 +2,21 @@ import json
 from pathlib import Path
 
 from fastapi import Depends, FastAPI
-from fastapi.responses import HTMLResponse, JSONResponse
-from sqlalchemy import text
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse, JSONResponse
+from lifecycle_engine import ENGINE_VERSION
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
 from app.api.deps import get_workspace
 from app.api.routes import analysis, audit_logs, experiments, flags, github, integrations, repositories, workspaces
-from app.core.auth import CurrentUser, get_current_user
+from app.core.auth import get_current_user
+from app.core.context import CurrentUser
 from app.core.config import settings
-from sqlalchemy.orm import Session
-
 from app.core.database import get_db
+from app.core.errors import Unavailable, install_error_handlers
+from app.services.engine import llm_label, llm_provider
 
 app = FastAPI(
     title=settings.app_name,
@@ -27,16 +31,15 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+install_error_handlers(app)
 
 # Tables are managed by Alembic migrations (`alembic upgrade head`), not create_all().
 # Every /api route except /api/health requires a valid Supabase Auth token, and all
 # data routes run inside one workspace (isolation enforced in core/tenancy.py).
 app.include_router(workspaces.router, prefix="/api", dependencies=[Depends(get_current_user)])
-for module in (flags, analysis, repositories, integrations, github, audit_logs):
+for module in (flags, analysis, repositories, integrations, github, audit_logs, experiments):
     app.include_router(module.router, prefix="/api",
                        dependencies=[Depends(get_current_user), Depends(get_workspace)])
-app.include_router(analysis.verdict_router, prefix="/api", dependencies=[Depends(get_current_user), Depends(get_workspace)])
-app.include_router(experiments.router, prefix="/api", dependencies=[Depends(get_current_user), Depends(get_workspace)])
 # Event ingestion is called by the customer's application with the experiment's own key,
 # not a user token; it resolves the experiment (and its workspace) from that key.
 app.include_router(experiments.events_router, prefix="/api")
@@ -48,23 +51,18 @@ def health(session: Session = Depends(get_db)):
     try:
         session.execute(text("select 1"))
         db = "ok"
-    except Exception:
+    except SQLAlchemyError:
         db = "unreachable"
-    # Lifecycle engine and LLM: versions/provider names only, never keys. Not part of the
-    # status: the API works without them (analysis endpoints answer 503).
-    from app.services.engine import EngineUnavailable, engine_version, llm_provider
-    try:
-        engine = engine_version()
-    except EngineUnavailable:
-        engine = "unavailable"
+    # LLM: the provider name only, never keys. Not part of the status: without an LLM the
+    # analysis still runs (plain summaries instead of written explanations).
     try:
         provider = llm_provider()
-        llm = f"{provider.name}:{provider.model}" if provider else "none"
-    except EngineUnavailable:
-        llm = "misconfigured" if engine != "unavailable" else "unavailable"
+        llm = llm_label(provider) if provider else "none"
+    except Unavailable:
+        llm = "misconfigured"
     return JSONResponse(
         {"status": "ok" if db == "ok" else "degraded", "service": settings.app_name, "database": db,
-         "engine": engine, "llm": llm},
+         "engine": ENGINE_VERSION, "llm": llm},
         status_code=200 if db == "ok" else 503,
     )
 

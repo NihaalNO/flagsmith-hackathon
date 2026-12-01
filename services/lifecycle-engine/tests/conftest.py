@@ -9,6 +9,8 @@ import pytest
 from lifecycle_engine.discovery.scanner import scan_repositories, scan_repository
 from lifecycle_engine.schemas.discovery import RepositoryTarget
 
+from tests.fake_openai import FakeOpenAIServer
+
 ENGINE_ROOT = Path(__file__).resolve().parents[1]
 SAMPLES = ENGINE_ROOT / "sample_repos"
 SAMPLE_DATA = ENGINE_ROOT / "sample_data"
@@ -25,6 +27,14 @@ def sample_targets() -> list[RepositoryTarget]:
 @pytest.fixture(scope="session")
 def sample_scan(sample_targets):
     return scan_repositories(sample_targets)
+
+
+@pytest.fixture
+def fake_openai():
+    """A local OpenAI-compatible server (fresh state per test); set `.reply`, read `.received`."""
+    server = FakeOpenAIServer()
+    yield server
+    server.close()
 
 
 @pytest.fixture

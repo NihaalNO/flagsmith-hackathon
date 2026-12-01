@@ -1,6 +1,6 @@
 "use client";
 
-import { Copy, FileCode2 } from "lucide-react";
+import { FileCode2 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -11,31 +11,13 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { KeyReveal } from "./key-reveal";
+import { useAction } from "@/components/seshat/use-action";
+import { useData } from "@/components/seshat/use-data";
 import {
   post, type ExperimentProposal, type ExperimentWithKey, type LaunchResult, type ProposalsResponse, type Repository,
 } from "@/lib/api";
-
-type Step = "pick" | "review" | "done";
-
-/** How the app reads the flag and reports events (JS SDK; same idea in any language). */
-function wiring(x: ExperimentWithKey) {
-  // Variant `name` holds the value Flagsmith serves; map it back to the key the app reports.
-  const cases = x.variants
-    .filter((v) => !v.is_control)
-    .map((v) => `  ${JSON.stringify(v.name)}: "${v.key}",`)
-    .join("\n");
-  return `// where the choice is made
-const value = flagsmith.getValue("${x.flag_name}");
-const variant = ({
-${cases}
-})[value] ?? "control";
-
-// on your server, once per user
-POST /api/experiments/${x.id}/events   X-Experiment-Key: <key>
-{"events": [{"type": "exposure", "subject_id": userId, "variant": variant}]}
-// when they complete it
-{"events": [{"type": "conversion", "subject_id": userId}]}   // ${x.primary_metric}`;
-}
+import { plural } from "@/lib/format";
 
 function ProposalCard({ p, checked, onToggle }: { p: ExperimentProposal; checked: boolean; onToggle: () => void }) {
   return (
@@ -67,60 +49,53 @@ function ProposalCard({ p, checked, onToggle }: { p: ExperimentProposal; checked
   );
 }
 
-export function ProposeExperimentsDialog({ open, onOpenChange, repositories, onLaunched }: {
-  open: boolean; onOpenChange: (o: boolean) => void; repositories: Repository[]; onLaunched: () => void;
+/** Pick a repository; the LLM suggests experiments from its code; launch the ones you tick. */
+export function ProposeExperimentsDialog({ open, onOpenChange, onLaunched }: {
+  open: boolean; onOpenChange: (o: boolean) => void; onLaunched: () => void;
 }) {
-  const [step, setStep] = useState<Step>("pick");
+  const repositories = useData<Repository[]>(open ? "/api/repositories" : null);
   const [repoId, setRepoId] = useState<string | null>(null);
   const [focus, setFocus] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [result, setResult] = useState<ProposalsResponse | null>(null);
+  const [proposals, setProposals] = useState<ProposalsResponse | null>(null);
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [launched, setLaunched] = useState<ExperimentWithKey[]>([]);
+  const [launched, setLaunched] = useState<ExperimentWithKey[] | null>(null);
   const [start, setStart] = useState(true);
+  const { busy, run } = useAction();
 
-  const repo = repositories.find((r) => r.id === repoId);
+  const repos = repositories.data ?? [];
+  const repo = repos.find((r) => r.id === repoId);
 
-  function reset() {
-    setStep("pick"); setResult(null); setPicked(new Set()); setLaunched([]); setFocus("");
+  function close() {
+    onOpenChange(false);
+    setProposals(null); setPicked(new Set()); setLaunched(null); setFocus("");
   }
 
   async function propose() {
     if (!repoId) return;
-    setBusy(true);
-    try {
-      const r = await post<ProposalsResponse>(`/api/repositories/${repoId}/experiment-proposals`, { focus: focus || null });
-      setResult(r);
-      setPicked(new Set(r.proposals.slice(0, 1).map((p) => p.flag_name)));
-      setStep("review");
-    } catch (e) {
-      toast.error((e as Error).message);
-    } finally {
-      setBusy(false);
+    const r = await run("propose", () => post<ProposalsResponse>(`/api/repositories/${repoId}/experiment-proposals`,
+      { focus: focus || null }));
+    if (r) {
+      setProposals(r);
+      setPicked(new Set(r.proposals.slice(0, 1).map((p) => p.flag_name)));  // the best one, preselected
     }
   }
 
   async function launch() {
-    if (!repoId || !result) return;
-    setBusy(true);
-    try {
-      const chosen = result.proposals.filter((p) => picked.has(p.flag_name));
-      const r = await post<LaunchResult>(`/api/repositories/${repoId}/experiments/launch`, { proposals: chosen, start });
+    if (!repoId || !proposals) return;
+    const chosen = proposals.proposals.filter((p) => picked.has(p.flag_name));
+    const r = await run("launch", () => post<LaunchResult>(`/api/repositories/${repoId}/experiments/launch`,
+      { proposals: chosen, start }));
+    if (r) {
       r.errors.forEach((e) => toast.error(e));
       setLaunched(r.launched);
-      setStep("done");
       onLaunched();
-    } catch (e) {
-      toast.error((e as Error).message);
-    } finally {
-      setBusy(false);
     }
   }
 
   return (
-    <Dialog open={open} onOpenChange={(o) => { onOpenChange(o); if (!o) reset(); }}>
+    <Dialog open={open} onOpenChange={(o) => !o && close()}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
-        {step === "pick" && (
+        {!proposals && (
           <>
             <DialogHeader>
               <DialogTitle>Experiment on a repository</DialogTitle>
@@ -133,14 +108,14 @@ export function ProposeExperimentsDialog({ open, onOpenChange, repositories, onL
               <Select value={repoId} onValueChange={(v) => setRepoId(v == null ? null : String(v))}>
                 <SelectTrigger className="w-full" aria-labelledby="px-repo-label">
                   <SelectValue placeholder="Choose a repository">
-                    {(v: string | null) => repositories.find((r) => r.id === v)?.full_name ?? "Choose a repository"}
+                    {(v: string | null) => repos.find((r) => r.id === v)?.full_name ?? "Choose a repository"}
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  {repositories.map((r) => <SelectItem key={r.id} value={r.id}>{r.full_name}</SelectItem>)}
+                  {repos.map((r) => <SelectItem key={r.id} value={r.id}>{r.full_name}</SelectItem>)}
                 </SelectContent>
               </Select>
-              {repositories.length === 0 && (
+              {repositories.data?.length === 0 && (
                 <p className="text-xs text-muted-foreground">
                   No repositories yet.{" "}
                   <Link href="/repositories" className="text-foreground underline underline-offset-4">Add one on the Repositories page</Link>.
@@ -154,28 +129,28 @@ export function ProposeExperimentsDialog({ open, onOpenChange, repositories, onL
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="px-focus">Focus (optional)</Label>
-              <Input id="px-focus" value={focus} onChange={(e) => setFocus(e.target.value)} maxLength={300}
+              <Input id="px-focus" value={focus} onChange={(e) => setFocus(e.target.value)}
                 placeholder="signup flow, pricing page, onboarding…" />
             </div>
             <DialogFooter>
-              <Button onClick={propose} disabled={busy || !repoId}>
+              <Button onClick={propose} disabled={busy !== null || !repoId}>
                 {busy ? "Reading the code…" : "Suggest experiments"}
               </Button>
             </DialogFooter>
           </>
         )}
 
-        {step === "review" && result && (
+        {proposals && !launched && (
           <>
             <DialogHeader>
-              <DialogTitle>Suggested for {result.repository}</DialogTitle>
+              <DialogTitle>Suggested for {proposals.repository}</DialogTitle>
               <DialogDescription>
                 Launching creates each multivariate flag in Flagsmith with traffic split evenly across its values, and
-                starts counting the events your app reports. From {result.llm} at {result.commit_sha.slice(0, 7)}.
+                starts counting the events your app reports. From {proposals.llm} at {proposals.commit_sha.slice(0, 7)}.
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-3">
-              {result.proposals.map((p) => (
+              {proposals.proposals.map((p) => (
                 <ProposalCard key={p.flag_name} p={p} checked={picked.has(p.flag_name)}
                   onToggle={() => setPicked((s) => {
                     const n = new Set(s);
@@ -189,18 +164,18 @@ export function ProposeExperimentsDialog({ open, onOpenChange, repositories, onL
               Start collecting events right away
             </label>
             <DialogFooter className="gap-2">
-              <Button variant="ghost" onClick={() => setStep("pick")} disabled={busy}>Back</Button>
-              <Button onClick={launch} disabled={busy || picked.size === 0}>
-                {busy ? "Creating flags…" : `Launch ${picked.size} experiment${picked.size === 1 ? "" : "s"}`}
+              <Button variant="ghost" onClick={() => setProposals(null)} disabled={busy !== null}>Back</Button>
+              <Button onClick={launch} disabled={busy !== null || picked.size === 0}>
+                {busy ? "Creating flags…" : `Launch ${plural(picked.size, "experiment")}`}
               </Button>
             </DialogFooter>
           </>
         )}
 
-        {step === "done" && (
+        {launched && (
           <>
             <DialogHeader>
-              <DialogTitle>Launched {launched.length} experiment{launched.length === 1 ? "" : "s"}</DialogTitle>
+              <DialogTitle>Launched {plural(launched.length, "experiment")}</DialogTitle>
               <DialogDescription>
                 The flags are live in Flagsmith. Each key below is shown once: send events from your server with it.
               </DialogDescription>
@@ -209,20 +184,11 @@ export function ProposeExperimentsDialog({ open, onOpenChange, repositories, onL
               {launched.map((x) => (
                 <section key={x.id} className="space-y-2">
                   <p className="font-medium">{x.name} <span className="font-mono text-xs font-normal text-muted-foreground">{x.flag_name}</span></p>
-                  <div className="flex gap-2">
-                    <code className="min-w-0 flex-1 truncate rounded-md border border-border bg-muted/40 px-3 py-2 font-mono text-xs">
-                      {x.ingest_key}
-                    </code>
-                    <Button variant="secondary" size="icon" aria-label={`Copy key for ${x.name}`}
-                      onClick={() => navigator.clipboard.writeText(x.ingest_key).then(() => toast.success("Key copied"))}>
-                      <Copy className="size-4" />
-                    </Button>
-                  </div>
-                  <pre className="overflow-x-auto rounded-md border border-border bg-muted/40 p-3 font-mono text-xs">{wiring(x)}</pre>
+                  <KeyReveal experiment={x} />
                 </section>
               ))}
             </div>
-            <DialogFooter><Button onClick={() => { onOpenChange(false); reset(); }}>Done</Button></DialogFooter>
+            <DialogFooter><Button onClick={close}>Done</Button></DialogFooter>
           </>
         )}
       </DialogContent>

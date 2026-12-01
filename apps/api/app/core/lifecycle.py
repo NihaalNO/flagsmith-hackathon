@@ -1,31 +1,36 @@
+"""Lifecycle states and the moves a person may make on the board.
+
+The states and their order come from the lifecycle engine. On the board a person may make
+every move the engine's state machine defines (forward and rollback), and may also retire
+a flag that never reached production (abandoned work), which the engine's evidence-gated
+machine has no rule for.
+"""
+
 from enum import StrEnum
 
+from lifecycle_engine import TRANSITION_RULES, LifecycleState
 
-class LifecycleStatus(StrEnum):
-    CREATED = "created"
-    IN_DEVELOPMENT = "in_development"
-    TESTING = "testing"
-    ROLLING_OUT = "rolling_out"
-    FULLY_RELEASED = "fully_released"
-    READY_FOR_CLEANUP = "ready_for_cleanup"
-    CLEANUP_IN_PROGRESS = "cleanup_in_progress"
-    RETIRED = "retired"
-
+LifecycleStatus = StrEnum("LifecycleStatus", {s.name: s.value for s in LifecycleState})
 
 S = LifecycleStatus
+ABANDONABLE = {S.CREATED, S.IN_DEVELOPMENT, S.TESTING}
 
-# Which statuses a flag may move to from each status.
-ALLOWED_TRANSITIONS: dict[LifecycleStatus, set[LifecycleStatus]] = {
-    S.CREATED: {S.IN_DEVELOPMENT, S.RETIRED},
-    S.IN_DEVELOPMENT: {S.TESTING, S.RETIRED},
-    S.TESTING: {S.IN_DEVELOPMENT, S.ROLLING_OUT, S.RETIRED},
-    S.ROLLING_OUT: {S.TESTING, S.FULLY_RELEASED},
-    S.FULLY_RELEASED: {S.ROLLING_OUT, S.READY_FOR_CLEANUP},
-    S.READY_FOR_CLEANUP: {S.CLEANUP_IN_PROGRESS, S.FULLY_RELEASED},
-    S.CLEANUP_IN_PROGRESS: {S.RETIRED, S.READY_FOR_CLEANUP},
-    S.RETIRED: set(),
-}
+ALLOWED_TRANSITIONS: dict[LifecycleStatus, set[LifecycleStatus]] = {s: set() for s in LifecycleStatus}
+for _rule in TRANSITION_RULES:
+    ALLOWED_TRANSITIONS[S(_rule.from_state.value)].add(S(_rule.to_state.value))
+for _state in ABANDONABLE:
+    ALLOWED_TRANSITIONS[_state].add(S.RETIRED)
 
 
 def can_transition(current: str, target: str) -> bool:
     return LifecycleStatus(target) in ALLOWED_TRANSITIONS[LifecycleStatus(current)]
+
+
+def rank(status: str) -> int:
+    """Position in the lifecycle (the engine's order)."""
+    return LifecycleState(status).rank
+
+
+def is_forward(current: str, target: str) -> bool:
+    """A move later in the lifecycle (false: a step back)."""
+    return rank(target) > rank(current)

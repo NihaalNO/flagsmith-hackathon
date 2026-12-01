@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -9,36 +8,35 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useAction } from "@/components/seshat/use-action";
+import { useData } from "@/components/seshat/use-data";
 import { post, type Flag, type Repository } from "@/lib/api";
 
-const LOCAL = "__local__";
+const LOCAL = "local"; // the Select's value for "not in Flagsmith"
 
-export function NewFlagDialog({ open, onOpenChange, repos, onCreated }: {
-  open: boolean; onOpenChange: (o: boolean) => void; repos: Repository[]; onCreated: (f: Flag) => void;
+/** Create a flag in a repository's Flagsmith project (or only in Seshat). */
+export function NewFlagDialog({ open, onOpenChange, onCreated }: {
+  open: boolean; onOpenChange: (o: boolean) => void; onCreated: (f: Flag) => void;
 }) {
-  const withProject = repos.filter((r) => r.flagsmith_project_id !== null);
+  const repos = useData<Repository[]>(open ? "/api/repositories" : null);
+  const withProject = (repos.data ?? []).filter((r) => r.flagsmith_project_id !== null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [owner, setOwner] = useState("");
-  const [target, setTarget] = useState<string>(withProject[0]?.id ?? LOCAL);
-  const [saving, setSaving] = useState(false);
+  const [chosen, setChosen] = useState<string | null>(null);   // null: the first repository with a project
+  const target = chosen ?? withProject[0]?.id ?? LOCAL;
+  const { busy, run } = useAction();
 
   async function create(e: React.FormEvent) {
     e.preventDefault();
-    setSaving(true);
-    try {
-      const flag = await post<Flag>("/api/flags", {
-        name, description: description || null, owner: owner || null,
-        repository_id: target === LOCAL ? null : target,
-      });
-      toast.success(target === LOCAL ? `Created ${flag.name}` : `Created ${flag.name} in Flagsmith`);
+    const repositoryId = target === LOCAL ? null : target;
+    const flag = await run("create", () => post<Flag>("/api/flags", {
+      name, description: description || null, owner: owner || null, repository_id: repositoryId,
+    }), (f) => (repositoryId ? `Created ${f.name} in Flagsmith` : `Created ${f.name}`));
+    if (flag) {
       onCreated(flag);
       onOpenChange(false);
-      setName(""); setDescription(""); setOwner("");
-    } catch (err) {
-      toast.error((err as Error).message);
-    } finally {
-      setSaving(false);
+      setName(""); setDescription(""); setOwner(""); setChosen(null);
     }
   }
 
@@ -67,9 +65,13 @@ export function NewFlagDialog({ open, onOpenChange, repos, onCreated }: {
             <Input id="nf-owner" value={owner} onChange={(e) => setOwner(e.target.value)} placeholder="payments-team" />
           </div>
           <div className="space-y-1.5">
-            <Label>Where</Label>
-            <Select value={target} onValueChange={(v) => setTarget(String(v))}>
-              <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+            <Label id="nf-where">Where</Label>
+            <Select value={target} onValueChange={(v) => setChosen(String(v))}>
+              <SelectTrigger className="w-full" aria-labelledby="nf-where">
+                <SelectValue>
+                  {(v: string) => withProject.find((r) => r.id === v)?.full_name ?? "Seshat only (not in Flagsmith)"}
+                </SelectValue>
+              </SelectTrigger>
               <SelectContent>
                 {withProject.map((r) => <SelectItem key={r.id} value={r.id}>{r.full_name}</SelectItem>)}
                 <SelectItem value={LOCAL}>Seshat only (not in Flagsmith)</SelectItem>
@@ -77,7 +79,7 @@ export function NewFlagDialog({ open, onOpenChange, repos, onCreated }: {
             </Select>
           </div>
           <DialogFooter>
-            <Button type="submit" disabled={saving || !name}>{saving ? "Creating…" : "Create flag"}</Button>
+            <Button type="submit" disabled={busy !== null || !name}>{busy ? "Creating…" : "Create flag"}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

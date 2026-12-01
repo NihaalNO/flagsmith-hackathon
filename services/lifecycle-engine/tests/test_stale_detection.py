@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 
 from lifecycle_engine.analyzers.code_intelligence import CodeIntelligence
+from lifecycle_engine.discovery.scanner import CodebaseSnapshot
 from lifecycle_engine.policies.stale_detector import StaleFlagDetector
 from lifecycle_engine.schemas.discovery import RepositoryTarget
 from lifecycle_engine.schemas.flags import (
@@ -13,7 +14,8 @@ from lifecycle_engine.schemas.flags import (
     OwnerConfirmation,
 )
 from lifecycle_engine.schemas.lifecycle import EvidenceKind as E, FlagLifecycle, LifecycleState as S, TransitionRecord
-from lifecycle_engine.schemas.stale import CleanupDirection, StalePolicy, StaleStatus
+from lifecycle_engine.schemas.common import EvidenceDirection
+from lifecycle_engine.schemas.stale import BlockerKind as B, CleanupDirection, StalePolicy, StaleSignal as K, StaleStatus
 
 from tests.builders import NOW, days_ago, ev, released_config, sample_configs
 
@@ -28,7 +30,7 @@ FULL = ConsumerCoverage(all_consumers_scanned=True)
 def analysis(make_repo):
     def _a(files=USES_FLAG, flag="f"):
         root = make_repo(files)
-        return CodeIntelligence.from_targets([RepositoryTarget(repository="t/r", root_path=str(root))]).analyze(flag)
+        return CodeIntelligence(CodebaseSnapshot([RepositoryTarget(repository="t/r", root_path=str(root))])).analyze(flag)
 
     return _a
 
@@ -41,9 +43,9 @@ def test_ready_for_cleanup_with_complete_evidence(analysis):
     assert f.status == StaleStatus.READY_FOR_CLEANUP
     assert f.cleanup_direction == CleanupDirection.KEEP_ENABLED_PATH
     assert f.requires_human_decision is True
-    assert not f.blockers and not [m for m in f.missing_evidence if "ready_for_cleanup" in m.blocks]
+    assert not f.blockers and not [m for m in f.missing_evidence if StaleStatus.READY_FOR_CLEANUP in m.blocks]
     kinds = {e.kind for e in f.evidence}
-    assert {"flag_age", "production_state", "config_stability", "owner_confirmation", "code_reference_count"} <= kinds
+    assert {K.FLAG_AGE, K.PRODUCTION_STATE, K.CONFIG_STABILITY, K.OWNER_CONFIRMATION, K.CODE_REFERENCE_COUNT} <= kinds
 
 
 def test_disabled_flag_keeps_disabled_path(analysis):
@@ -59,7 +61,7 @@ def test_zero_references_alone_is_never_safe(analysis):
     f = D.evaluate("f", config=cfg, analysis=a, now=NOW)
     assert f.status not in (StaleStatus.READY_FOR_CLEANUP, StaleStatus.SAFE_TO_RETIRE)
     missing = {m.kind for m in f.missing_evidence}
-    assert {"consumer_coverage", "evaluation_activity", "owner_confirmation"} <= missing
+    assert {K.CONSUMER_COVERAGE, K.EVALUATION_ACTIVITY, K.OWNER_CONFIRMATION} <= missing
     # even with owner sign-off, zero refs + unconfirmed coverage is not enough
     f2 = D.evaluate("f", config=released_config(evaluations=0), analysis=a, now=NOW)
     assert f2.status == StaleStatus.POTENTIALLY_STALE and f2.cleanup_direction == CleanupDirection.ARCHIVE_ONLY
@@ -69,15 +71,15 @@ def test_zero_references_with_live_evaluations_points_to_unscanned_consumer(anal
     a = analysis({"other.ts": "export const x = 1;\n"})
     f = D.evaluate("f", config=released_config(evaluations=500), analysis=a, coverage=FULL, now=NOW)
     assert f.status == StaleStatus.POTENTIALLY_STALE
-    assert any(b.kind == "unscanned_consumer_activity" for b in f.blockers)
+    assert any(b.kind == B.UNSCANNED_CONSUMER_ACTIVITY for b in f.blockers)
 
 
 def test_100_percent_rollout_alone_is_not_ready(analysis):
     cfg = released_config(owner_says_done=False)
     f = D.evaluate("f", config=cfg, analysis=analysis(), coverage=FULL, now=NOW)
     assert f.status != StaleStatus.READY_FOR_CLEANUP
-    assert any(m.kind == "owner_confirmation" for m in f.missing_evidence)
-    assert any("does not prove" in e.description for e in f.evidence if e.kind == "production_state")
+    assert any(m.kind == K.OWNER_CONFIRMATION and StaleStatus.READY_FOR_CLEANUP in m.blocks for m in f.missing_evidence)
+    assert any(e.kind == K.PRODUCTION_STATE and e.direction == EvidenceDirection.SUPPORTS for e in f.evidence)
 
 
 def test_unresolved_dynamic_reference_prevents_unconditional_recommendation(analysis):
@@ -85,7 +87,7 @@ def test_unresolved_dynamic_reference_prevents_unconditional_recommendation(anal
     a = analysis(files)
     f = D.evaluate("f", config=released_config(), analysis=a, coverage=FULL, now=NOW)
     assert f.status == StaleStatus.POTENTIALLY_STALE
-    [b] = [b for b in f.blockers if b.kind == "dynamic_references"]
+    [b] = [b for b in f.blockers if b.kind == B.DYNAMIC_REFERENCES]
     assert "dyn.ts:2" in b.description
 
     review = DynamicReferenceReview(reference_id=a.unresolved_dynamic_references[0].id, reviewed_by="lead",
@@ -93,7 +95,7 @@ def test_unresolved_dynamic_reference_prevents_unconditional_recommendation(anal
     f2 = D.evaluate("f", config=released_config(), analysis=a,
                     coverage=ConsumerCoverage(all_consumers_scanned=True, dynamic_reference_reviews=[review]), now=NOW)
     assert f2.status == StaleStatus.READY_FOR_CLEANUP
-    assert any(e.kind == "dynamic_reference_review" for e in f2.evidence)
+    assert any(e.kind == K.DYNAMIC_REFERENCE_REVIEW for e in f2.evidence)
 
 
 def test_safe_to_retire_requires_verified_and_merged_cleanup(analysis):
@@ -117,7 +119,7 @@ def test_old_flag_with_active_targeting_is_not_stale(analysis):
                                                segment_overrides=3, updated_at=days_ago(300))
     f = D.evaluate("f", config=cfg, analysis=analysis(), coverage=FULL, now=NOW)
     assert f.status == StaleStatus.NOT_STALE
-    assert any(e.kind == "production_targeting" and e.direction.value == "opposes" for e in f.evidence)
+    assert any(e.kind == K.PRODUCTION_TARGETING and e.direction == EvidenceDirection.OPPOSES for e in f.evidence)
 
 
 def test_long_lived_purpose_and_tags_are_not_stale(analysis):
@@ -135,7 +137,7 @@ def test_young_flag_and_recent_change(analysis):
     recent.environments[1].updated_at = days_ago(2)
     f = D.evaluate("f", config=recent, analysis=analysis(), coverage=FULL, now=NOW)
     assert f.status != StaleStatus.READY_FOR_CLEANUP
-    assert any(e.kind == "config_stability" and e.direction.value == "opposes" for e in f.evidence)
+    assert any(e.kind == K.CONFIG_STABILITY and e.direction == EvidenceDirection.OPPOSES for e in f.evidence)
 
 
 def test_age_threshold_is_configurable_not_definitive(analysis):
@@ -143,6 +145,23 @@ def test_age_threshold_is_configurable_not_definitive(analysis):
     strict = StaleFlagDetector(StalePolicy(id="strict", min_age_days=90))
     assert strict.evaluate("f", config=cfg, analysis=analysis(), coverage=FULL, now=NOW).status == StaleStatus.NOT_STALE
     assert D.evaluate("f", config=cfg, analysis=analysis(), coverage=FULL, now=NOW).status == StaleStatus.READY_FOR_CLEANUP
+
+
+def test_policy_weights_and_purposes_drive_the_score(analysis):
+    a = analysis()
+    base = D.evaluate("f", config=released_config(), analysis=a, coverage=FULL, now=NOW)
+    heavier = StaleFlagDetector(StalePolicy(weights={"age": 0.5})).evaluate("f", config=released_config(), analysis=a,
+                                                                          coverage=FULL, now=NOW)
+    assert heavier.score == pytest.approx(base.score + 0.4)
+    cfg = released_config()
+    cfg.owner_confirmation = OwnerConfirmation(confirmed_by="o", confirmed_at=NOW, purpose=FlagPurpose.RELEASE)
+    keep_releases = StaleFlagDetector(StalePolicy(long_lived_purposes=[FlagPurpose.RELEASE]))
+    assert keep_releases.evaluate("f", config=cfg, analysis=a, coverage=FULL, now=NOW).status == StaleStatus.NOT_STALE
+
+
+def test_unknown_policy_weight_is_an_error():
+    with pytest.raises(ValueError):
+        StalePolicy(weights={"targetting_active": 0.6})
 
 
 def test_missing_configuration_is_insufficient_evidence(analysis):
@@ -154,8 +173,8 @@ def test_contradictory_environments_reduce_support(analysis):
     cfg = released_config()
     cfg.environments[0] = EnvironmentFlagState(environment="staging", enabled=False, updated_at=days_ago(150))
     f = D.evaluate("f", config=cfg, analysis=analysis(), coverage=FULL, now=NOW)
-    agree = next(e for e in f.evidence if e.kind == "environments_agree")
-    assert agree.direction.value == "opposes"
+    agree = next(e for e in f.evidence if e.kind == K.ENVIRONMENTS_AGREE)
+    assert agree.direction == EvidenceDirection.OPPOSES
 
 
 def test_contradictory_production_environments_not_stale(analysis):
@@ -167,18 +186,18 @@ def test_contradictory_production_environments_not_stale(analysis):
 
 def test_value_flag_direction_is_inline(sample_targets):
     cfg = sample_configs()["shipping_rate"]
-    a = CodeIntelligence.from_targets(sample_targets).analyze("shipping_rate", cfg)
+    a = CodeIntelligence(CodebaseSnapshot(sample_targets)).analyze("shipping_rate", cfg)
     f = D.evaluate("shipping_rate", config=cfg, analysis=a, now=NOW)
     assert f.cleanup_direction == CleanupDirection.INLINE_VALUE and f.inline_value == 4.99
-    assert any(m.kind == "ownership" for m in f.missing_evidence)
+    assert any(m.kind == K.OWNERSHIP for m in f.missing_evidence)
 
 
 def test_sample_new_checkout_held_by_dynamic_reference(sample_targets):
     cfg = sample_configs()["new_checkout"]
-    a = CodeIntelligence.from_targets(sample_targets).analyze("new_checkout", cfg)
+    a = CodeIntelligence(CodebaseSnapshot(sample_targets)).analyze("new_checkout", cfg)
     f = D.evaluate("new_checkout", config=cfg, analysis=a, now=NOW)
     assert f.status == StaleStatus.POTENTIALLY_STALE
-    assert [b.kind for b in f.blockers] == ["dynamic_references"]
+    assert [b.kind for b in f.blockers] == [B.DYNAMIC_REFERENCES]
 
 
 def test_naive_datetimes_are_treated_as_utc(analysis):

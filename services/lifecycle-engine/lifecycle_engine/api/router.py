@@ -1,15 +1,17 @@
-"""FastAPI router for the engine. Member 1 mounts it in the shared backend:
+"""FastAPI router for the engine's own HTTP service (the dev app in api/app.py mounts it).
 
-    from lifecycle_engine.api.router import create_router
-    app.include_router(create_router(service), prefix="/api/v1/engine", tags=["lifecycle-engine"])
-
-Routes are a *proposal* pending agreement with Member 1 (see docs/api-contract.md).
+The FlagPilot backend doesn't use it: it calls the engine in-process through the public
+module `lifecycle_engine`. The HTTP contract is docs/openapi.json (scripts/export_openapi.py).
 """
 
 from __future__ import annotations
 
-from fastapi import APIRouter
+import logging
+
+from fastapi import APIRouter, FastAPI, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from pydantic import ValidationError
 
 from ..schemas.analysis import FlagAnalysisReport
 from ..schemas.api import (
@@ -24,7 +26,8 @@ from ..schemas.api import (
     TransitionRequest,
     VerifyCleanupRequest,
 )
-from ..schemas.common import ErrorResponse
+from ..errors import EngineError
+from ..schemas.common import ErrorDetail, ErrorResponse
 from ..schemas.discovery import ScanResult
 from ..schemas.lifecycle import FlagLifecycle, LifecycleEvaluation
 from ..schemas.patch import CleanupPatch
@@ -33,18 +36,38 @@ from .errors import to_error
 from .service import EngineService
 
 ERRORS = {code: {"model": ErrorResponse} for code in (403, 404, 409, 422, 500)}
+log = logging.getLogger(__name__)
+
+
+def _response(exc: Exception) -> JSONResponse:
+    status, body = to_error(exc)
+    return JSONResponse(status_code=status, content=body.model_dump(mode="json"))
 
 
 def _call(fn, req):
     try:
         return fn(req)
-    except Exception as exc:  # map every failure to the shared error format
-        status, body = to_error(exc)
-        return JSONResponse(status_code=status, content=body.model_dump(mode="json"))
+    except (EngineError, ValidationError) as exc:  # expected: the caller's request can't be served
+        return _response(exc)
+    except Exception as exc:  # a bug: keep the traceback, answer in the shared error format
+        log.exception("engine request failed")
+        return _response(exc)
 
 
-def create_router(service: EngineService | None = None) -> APIRouter:
-    svc = service or EngineService()
+def add_error_handlers(app: FastAPI) -> None:
+    """Answer request-body validation errors in the shared error format too (FastAPI's default
+    is `{"detail": [...]}`). Call once on the app that mounts the router."""
+
+    async def invalid_request(_: Request, exc: RequestValidationError) -> JSONResponse:
+        return _response(exc)
+
+    app.add_exception_handler(RequestValidationError, invalid_request)
+
+
+def create_router(service: EngineService) -> APIRouter:
+    """Routes over `service`. The service carries the security settings (allowed roots,
+    request commands), so it must be built deliberately; there is no default."""
+    svc = service
     r = APIRouter()
 
     @r.post("/discover", response_model=ScanResult, responses=ERRORS, summary="Scan repositories for Flagsmith flag references")

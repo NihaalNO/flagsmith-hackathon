@@ -5,9 +5,9 @@ from __future__ import annotations
 import re
 from collections import Counter
 
-from ..discovery import ast_utils as A
-from ..discovery.ecmascript import is_test_file
+from ..discovery.model import is_test_file
 from ..discovery.scanner import CodebaseSnapshot
+from ..discovery.sdk_patterns import flag_property_access
 from ..schemas.analysis import (
     FeatureScope,
     Finding,
@@ -21,7 +21,7 @@ from ..schemas.analysis import (
     UncertaintyKind,
 )
 from ..schemas.common import SourceSpan, stable_id
-from ..schemas.discovery import ReferenceClassification, RepositoryTarget, UsageType
+from ..schemas.discovery import ReferenceClassification, UsageType
 from ..schemas.flags import FlagConfiguration
 from .branches import BranchAnalysis, analyze_boolean_use, analyze_fallback
 from .dynamic import matching_dynamic_references
@@ -36,14 +36,10 @@ class CodeIntelligence:
         self.snapshot = snapshot
         self.symbols = SymbolIndex.build(snapshot)
 
-    @classmethod
-    def from_targets(cls, targets: list[RepositoryTarget]) -> "CodeIntelligence":
-        return cls(CodebaseSnapshot(targets))
-
     # ------------------------------------------------------------------
     def analyze(self, flag_name: str, config: FlagConfiguration | None = None) -> FlagAnalysisReport:
         scan = self.snapshot.scan
-        refs = [r for r in scan.references if r.flag_name == flag_name]
+        refs = scan.for_flag(flag_name)
         branches: list[FlagBranch] = []
         fallbacks = []
         escapes: list[tuple[str, str]] = []
@@ -54,15 +50,9 @@ class CodeIntelligence:
             if node is None:
                 unanalyzed.append((ref.id, "reference node could not be located in the parsed tree"))
                 continue
-            if ref.usage_type == UsageType.FLAG_OBJECT_RETRIEVAL:
-                p = node.parent
-                if p is not None and p.type == "member_expression" and A.text(p.child_by_field_name("property"), m.src) == "enabled":
-                    node = p
-                    ref_usage = UsageType.BOOLEAN_EVALUATION
-                else:
-                    ref_usage = ref.usage_type
-            else:
-                ref_usage = ref.usage_type
+            ref_usage = ref.usage_type
+            if ref_usage == UsageType.FLAG_OBJECT_RETRIEVAL:  # `getFlag("x").enabled` / `.value`
+                node, ref_usage = flag_property_access(node, m.src) or (node, ref_usage)
             if ref_usage == UsageType.BOOLEAN_EVALUATION:
                 ba: BranchAnalysis = analyze_boolean_use(ref, node, m)
                 branches.extend(ba.branches)
@@ -94,10 +84,6 @@ class CodeIntelligence:
             unresolved_dynamic_references=dynamic,
             uncertainties=uncertainties,
         )
-
-    def analyze_all(self, configs: dict[str, FlagConfiguration] | None = None) -> list[FlagAnalysisReport]:
-        names = sorted({r.flag_name for r in self.snapshot.scan.references if r.flag_name} | set(configs or {}))
-        return [self.analyze(n, (configs or {}).get(n)) for n in names]
 
     # ------------------------------------------------------------------
     def _related_symbols(self, refs, branches: list[FlagBranch]) -> list[RelatedSymbol]:
@@ -190,9 +176,8 @@ class CodeIntelligence:
                                    message=f"flag is combined with other conditions in `{b.condition}`"))
         if config is not None:
             state = config.uniform_production_state()
-            all_envs_same = config.environments and all(e.is_uniform for e in config.environments) and len({e.enabled for e in config.environments}) == 1
             if state is not None:
-                scope = "all known environments" if all_envs_same else "production environments"
+                scope = "all known environments" if config.environments_agree() else "production environments"
                 for b in branches:
                     dead = b.disabled_path if state else b.enabled_path
                     if dead is not None and b.determinable:

@@ -1,16 +1,21 @@
+from lifecycle_engine import ENGINE_VERSION, TRANSITION_RULES
+
+
 def make_flag(client, name="new_checkout", **extra):
     r = client.post("/api/flags", json={"name": name, **extra})
     assert r.status_code == 201, r.text
     return r.json()
 
 
-def test_health(client):
+def test_health(client, monkeypatch):
+    from app.core.config import settings
+    monkeypatch.setattr(settings, "flagpilot_llm_provider", "")
     r = client.get("/api/health")
     assert r.status_code == 200
     body = r.json()
     assert {k: body[k] for k in ("status", "service", "database")} == {
         "status": "ok", "service": "FlagPilot API", "database": "ok"}
-    assert "engine" in body and "llm" in body  # names/versions only
+    assert body["engine"] == ENGINE_VERSION and body["llm"] == "none"  # names/versions only
     assert "key" not in str(body).lower()
 
 
@@ -49,10 +54,15 @@ def test_lifecycle_valid_and_invalid(client):
     assert len(r.json()) == 1
 
 
-def test_transitions_endpoint(client):
+def test_board_moves_are_the_engines_plus_abandoning_unshipped_flags(client):
     t = client.get("/api/flags/lifecycle/transitions").json()
-    assert t["retired"] == []
-    assert "in_development" in t["created"]
+    engine_moves = {(r.from_state.value, r.to_state.value) for r in TRANSITION_RULES}
+    board_moves = {(a, m["to"]) for a, moves in t.items() for m in moves}
+    abandon = {(s, "retired") for s in ("created", "in_development", "testing")}
+    assert board_moves == engine_moves | abandon
+    # Rollbacks are the engine's rollback rules; everything else moves forward.
+    rollbacks = {(r.from_state.value, r.to_state.value) for r in TRANSITION_RULES if r.is_rollback}
+    assert {(a, m["to"]) for a, moves in t.items() for m in moves if not m["forward"]} == rollbacks
 
 
 def test_repositories(client):

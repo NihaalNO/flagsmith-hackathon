@@ -1,11 +1,23 @@
 from datetime import datetime
+from enum import StrEnum
 
-from sqlalchemy import DateTime, ForeignKey, JSON, String, Text
+from sqlalchemy import DateTime, JSON, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base
 from app.core.tenancy import TenantScoped
 from app.models.base import new_id, utc_now
+
+
+class Provider(StrEnum):
+    FLAGSMITH = "flagsmith"
+    GITHUB = "github"
+
+
+class IntegrationStatus(StrEnum):
+    PENDING = "pending"
+    CONNECTED = "connected"
+    ERROR = "error"
 
 
 class Integration(TenantScoped, Base):
@@ -19,9 +31,9 @@ class Integration(TenantScoped, Base):
     __tablename__ = "integrations"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
-    provider: Mapped[str] = mapped_column(String(50), index=True)  # "flagsmith" | "github"
+    provider: Mapped[str] = mapped_column(String(50), index=True)  # Provider
     name: Mapped[str] = mapped_column(String(255))
-    status: Mapped[str] = mapped_column(String(50), default="pending")  # pending|connected|error
+    status: Mapped[str] = mapped_column(String(50), default=IntegrationStatus.PENDING)
     status_detail: Mapped[str | None] = mapped_column(String(1000))
     config: Mapped[dict] = mapped_column(JSON, default=dict)
     encrypted_secret: Mapped[str | None] = mapped_column(Text)

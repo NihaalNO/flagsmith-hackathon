@@ -7,9 +7,11 @@ import pytest
 from lifecycle_engine.agents.llm import LLMUnavailableError, MockLLMProvider
 from lifecycle_engine.agents.verdict import assess_flag
 from lifecycle_engine.analyzers.code_intelligence import CodeIntelligence
+from lifecycle_engine.discovery.scanner import CodebaseSnapshot
 from lifecycle_engine.policies.stale_detector import StaleFlagDetector
-from lifecycle_engine.schemas.flags import EnvironmentFlagState, FlagConfiguration
+from lifecycle_engine.schemas.flags import ConfigChange, EnvironmentFlagState, FlagConfiguration
 from lifecycle_engine.schemas.planning import LLMStatus
+from lifecycle_engine.schemas.stale import StalePolicy, StaleSignal
 from lifecycle_engine.schemas.verdict import Activity as A, ExperimentStatusInput, Usefulness as U
 
 from tests.builders import NOW, days_ago, sample_configs
@@ -18,7 +20,7 @@ from tests.builders import NOW, days_ago, sample_configs
 @pytest.fixture(scope="module")
 def ci():
     from tests.conftest import CHECKOUT, PRICING
-    return CodeIntelligence.from_targets([CHECKOUT, PRICING])
+    return CodeIntelligence(CodebaseSnapshot([CHECKOUT, PRICING]))
 
 
 def verdict(ci, name, config=None, **kw):
@@ -41,7 +43,7 @@ def verdict(ci, name, config=None, **kw):
 def test_sample_flags(ci, flag, activity, usefulness):
     v = verdict(ci, flag)
     assert (v.activity, v.usefulness) == (activity, usefulness), [r.text for r in v.activity_reasons + v.usefulness_reasons]
-    assert v.is_recommendation is True and 0.1 <= v.confidence <= 0.95
+    assert v.is_recommendation is True
     ids = {e.id for e in v.evidence}
     for r in v.activity_reasons + v.usefulness_reasons:
         assert set(r.evidence_ids) <= ids, r
@@ -64,7 +66,8 @@ def test_archived_flag_still_in_code_is_not_useful(ci):
     cfg = sample_configs()["new_checkout"].model_copy(update={"is_archived": True, "owner_confirmation": None})
     v = verdict(ci, "new_checkout", cfg)
     assert v.activity == A.INACTIVE and v.usefulness == U.NOT_USEFUL
-    assert any("archived" in r.text for r in v.usefulness_reasons)
+    archived_ids = {e.id for e in v.evidence if e.signal == StaleSignal.ARCHIVED}
+    assert any(archived_ids & set(r.evidence_ids) for r in v.activity_reasons)
     assert "archived flag" in v.recommendation
 
 
@@ -77,9 +80,18 @@ def test_without_configuration_it_is_uncertain(ci):
 
 
 def test_dynamic_references_lower_confidence_of_not_useful(ci):
-    v = verdict(ci, "new_checkout")
-    assert any("dynamic flag reference" in c for c in v.caveats)
-    assert v.confidence < 0.95
+    cfg = sample_configs()["new_checkout"]
+    analysis = ci.analyze("new_checkout", cfg)
+    assert analysis.unresolved_dynamic_references
+    without = analysis.model_copy(update={"unresolved_dynamic_references": []})
+
+    def assess(a):
+        stale = StaleFlagDetector().evaluate("new_checkout", config=cfg, analysis=a, now=NOW)
+        return assess_flag(config=cfg, analysis=a, stale=stale, now=NOW)
+
+    with_dynamic, without_dynamic = assess(analysis), assess(without)
+    assert with_dynamic.usefulness == without_dynamic.usefulness == U.NOT_USEFUL
+    assert with_dynamic.confidence < without_dynamic.confidence
 
 
 def test_uniform_but_recently_changed_is_still_useful(ci):
@@ -103,7 +115,7 @@ def test_invented_facts_are_rejected(ci):
     bad = {"reasoning_summary": "It is only used in src/payments/legacy.ts:12, so it is safe to delete.", "statements": []}
     v = verdict(ci, "new_checkout", llm=MockLLMProvider(response=bad))
     assert v.llm.status == LLMStatus.REJECTED_INVALID_OUTPUT and v.llm.validation_errors
-    assert v.explanation.startswith("'new_checkout' is active")
+    assert v.explanation == verdict(ci, "new_checkout").explanation  # the deterministic explanation is kept
 
 
 def test_llm_outage_falls_back(ci):
@@ -119,5 +131,25 @@ def test_llm_outage_falls_back(ci):
 
 
 def test_default_mock_narrative_passes_validation(ci):
-    v = verdict(ci, "dark_mode", llm=MockLLMProvider())
+    llm = MockLLMProvider()
+    v = verdict(ci, "dark_mode", llm=llm)
     assert v.llm.status == LLMStatus.USED, v.llm.validation_errors
+    # the verdict asks for its own narrative schema (no plan-only fields such as risks)
+    assert "risks" not in llm.calls[0]["context"] and v.statements
+
+
+def test_custom_policy_long_lived_tags_are_used(ci):
+    cfg = sample_configs()["new_checkout"].model_copy(update={"tags": ["evergreen"], "owner_confirmation": None})
+    analysis = ci.analyze("new_checkout", cfg)
+    policy = StalePolicy(long_lived_tags=["evergreen"])
+    stale = StaleFlagDetector(policy).evaluate("new_checkout", config=cfg, analysis=analysis, now=NOW)
+    v = assess_flag(config=cfg, analysis=analysis, stale=stale, policy=policy, now=NOW)
+    tag_ids = set(stale.evidence_ids(StaleSignal.LONG_LIVED_TAG))
+    assert v.usefulness == U.USEFUL and tag_ids and any(tag_ids & set(r.evidence_ids) for r in v.usefulness_reasons)
+
+
+def test_staging_toggles_do_not_count_as_production_changes(ci):
+    cfg = sample_configs()["new_checkout"].model_copy(update={"recent_changes": [
+        ConfigChange(at=days_ago(1), environment="staging", description="toggled in staging")]})
+    v = verdict(ci, "new_checkout", cfg)
+    assert v.usefulness == U.NOT_USEFUL

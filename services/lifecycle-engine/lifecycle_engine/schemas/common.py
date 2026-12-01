@@ -27,7 +27,8 @@ def stable_id(prefix: str, *parts: object, length: int = 16) -> str:
 class EngineModel(BaseModel):
     """Base for all engine schemas: strict field names, JSON-friendly enums."""
 
-    model_config = ConfigDict(extra="forbid", use_enum_values=False, populate_by_name=True, validate_assignment=True)
+    model_config = ConfigDict(extra="forbid", use_enum_values=False, populate_by_name=True, validate_assignment=True,
+                              json_schema_serialization_defaults_required=True)
 
     @field_validator("*", mode="after")
     @classmethod
@@ -53,25 +54,6 @@ class EvidenceDirection(str, Enum):
     SUPPORTS = "supports"
     OPPOSES = "opposes"
     NEUTRAL = "neutral"
-
-
-class EvidenceItem(EngineModel):
-    """A single verifiable observation used to justify a conclusion."""
-
-    id: str
-    kind: str = Field(description="Machine-readable evidence kind, e.g. 'code_reference_count'.")
-    source: str = Field(description="Where the observation came from: 'code_scan', 'flagsmith', 'owner', 'verification'...")
-    description: str
-    direction: EvidenceDirection = EvidenceDirection.NEUTRAL
-    weight: float = Field(default=0.0, description="Contribution to the conclusion; sign follows direction.")
-    value: str | int | float | bool | None = None
-    observed_at: datetime | None = None
-
-
-class MissingEvidence(EngineModel):
-    kind: str
-    description: str
-    blocks: list[str] = Field(default_factory=list, description="Conclusions this missing evidence prevents.")
 
 
 class ErrorDetail(EngineModel):
