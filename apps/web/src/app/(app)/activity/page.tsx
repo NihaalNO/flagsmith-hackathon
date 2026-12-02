@@ -3,6 +3,7 @@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { AppFrame } from "@/components/seshat/app-frame";
 import { EmptyState, ErrorText, PageHeader } from "@/components/seshat/page-parts";
+import { Spinner } from "@/components/seshat/spinner";
 import { useData } from "@/components/seshat/use-data";
 import type { AuditEntry } from "@/lib/api";
 import { describeAudit } from "@/lib/audit";
@@ -14,7 +15,11 @@ function ActivityView() {
     <div className="max-w-5xl px-6 py-6">
       <PageHeader title="Activity" description="Everything that changed in this workspace, and who changed it." />
       <ErrorText error={log.error} />
-      {log.loading && !log.data && <p className="mt-6 text-sm text-muted-foreground" role="status">Loading…</p>}
+      {log.loading && !log.data && (
+        <p className="mt-6 flex items-center gap-2 text-sm text-muted-foreground" role="status">
+          <Spinner className="size-3.5" /> Reading the activity log
+        </p>
+      )}
       {log.data?.length === 0 && (
         <EmptyState title="Nothing has happened yet">Connect Flagsmith or import repositories to get started.</EmptyState>
       )}

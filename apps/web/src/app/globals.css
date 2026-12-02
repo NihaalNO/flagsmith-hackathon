@@ -112,6 +112,15 @@
   }
 }
 
+/* Boot and redirect screens: wait a beat before showing, so a fast start never flashes. */
+.boot-enter {
+  animation: boot-enter 240ms ease-out 180ms both;
+}
+@keyframes boot-enter {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

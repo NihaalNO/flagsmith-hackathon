@@ -1,6 +1,6 @@
 "use client";
 
-import { ApiDown, InstallApp, Loading, PickWorkspace, SignIn } from "./gates";
+import { ApiDown, Booting, InstallApp, PickWorkspace, SignIn } from "./gates";
 import { useSession } from "./session";
 import { Shell } from "./shell";
 
@@ -11,10 +11,10 @@ import { Shell } from "./shell";
  */
 export function AppFrame({ children }: { children: React.ReactNode }) {
   const { authReady, session, list, listError, workspace } = useSession();
-  if (!authReady) return <Loading label="Loading…" />;
+  if (!authReady) return <Booting step="session" />;
   if (!session) return <SignIn />;
   if (listError && !list) return <ApiDown message={listError} />;
-  if (!list) return <Loading label="Checking your GitHub access…" />;
+  if (!list) return <Booting step="github" />;
   if (list.workspaces.length === 0) return <InstallApp />;
   if (!workspace) return <PickWorkspace />;
   // key: remount when the workspace changes so no data carries over between workspaces.

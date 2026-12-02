@@ -13,7 +13,6 @@ type Ctx = {
   workspace: Workspace | null;
   chooseWorkspace: (id: string) => void;
   refreshWorkspaces: () => Promise<void>;
-  signIn: () => Promise<void>;
   signOut: () => Promise<void>;
 };
 
@@ -70,9 +69,6 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
     setWsId(id);
   };
 
-  const signIn = async () => {
-    await supabase.auth.signInWithOAuth({ provider: "github", options: { redirectTo: window.location.origin } });
-  };
   const signOut = async () => {
     setWorkspaceId(null);
     setWsId(null);
@@ -86,7 +82,7 @@ export function SessionProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <SessionContext.Provider value={{ session, authReady, list: visibleList, listError, workspace, chooseWorkspace,
-      refreshWorkspaces, signIn, signOut }}>
+      refreshWorkspaces, signOut }}>
       {children}
     </SessionContext.Provider>
   );

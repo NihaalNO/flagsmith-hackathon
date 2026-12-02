@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { ErrorText } from "@/components/seshat/page-parts";
+import { Spinner } from "@/components/seshat/spinner";
 import { useAction } from "@/components/seshat/use-action";
 import { useData } from "@/components/seshat/use-data";
 import { post, type AuditEntry, type Flag, type LifecycleStatus, type LifecycleTransitions, type Reference } from "@/lib/api";
@@ -71,7 +72,11 @@ function CodeSection({ flag }: { flag: Flag }) {
       <h3 id="code-h" className="font-medium">
         In code{refs.data?.length ? `: ${plural(refs.data.length, "place")}` : ""}
       </h3>
-      {refs.loading && <p className="mt-2 text-sm text-muted-foreground">Loading…</p>}
+      {refs.loading && (
+        <p className="mt-2 flex items-center gap-2 text-sm text-muted-foreground" role="status">
+          <Spinner className="size-3.5" /> Finding this flag in your code
+        </p>
+      )}
       <ErrorText error={refs.error} className="mt-2" />
       {refs.data?.length === 0 && (
         <p className="mt-2 text-sm text-muted-foreground">

@@ -1,10 +1,13 @@
 "use client";
 
-import { RefreshCw } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { Check, RefreshCw } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { GithubMark } from "./github-mark";
+import { authErrorFromUrl, signInWithGitHub } from "@/lib/auth";
 import { InstallAppButton } from "./install-app-button";
+import { Spinner } from "./spinner";
 import { useSession } from "./session";
 import { Wordmark } from "./wordmark";
 
@@ -16,28 +19,92 @@ function Frame({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function Loading({ label }: { label: string }) {
+/** The steps between opening the app and seeing the board, in order. */
+const BOOT_STEPS = [
+  { id: "session", label: "Opening Seshat", slow: "Restoring your session takes longer than usual." },
+  { id: "github", label: "Checking GitHub access", slow: "GitHub is slow to answer. Your workspaces load when it does." },
+] as const;
+export type BootStep = (typeof BOOT_STEPS)[number]["id"];
+
+/** Seconds before a step counts as slow and says so. */
+const SLOW_AFTER_MS = 8000;
+
+/**
+ * The boot screen: the steps done, the one under way and the ones still to come. It fades in
+ * after a short delay, so a fast start shows nothing at all.
+ */
+export function Booting({ step }: { step: BootStep }) {
+  const current = BOOT_STEPS.findIndex((s) => s.id === step);
+  const [slowStep, setSlowStep] = useState<BootStep | null>(null);
+  useEffect(() => {
+    const t = window.setTimeout(() => setSlowStep(step), SLOW_AFTER_MS);
+    return () => window.clearTimeout(t);
+  }, [step]);
+
   return (
     <Frame>
-      <p className="text-muted-foreground" role="status">{label}</p>
+      <div className="boot-enter">
+        <Wordmark className="text-xl" />
+        <ol className="mt-8 space-y-3" aria-label="Starting Seshat">
+          {BOOT_STEPS.map((s, i) => {
+            const state = i < current ? "done" : i === current ? "active" : "todo";
+            return (
+              <li key={s.id} className="flex items-center gap-3 text-sm" aria-current={state === "active" ? "step" : undefined}>
+                <span className="grid size-5 place-items-center">
+                  {state === "done" && <Check className="size-4 text-primary" aria-hidden />}
+                  {state === "active" && <Spinner className="size-4 text-primary" />}
+                  {state === "todo" && <span aria-hidden className="size-1.5 rounded-full bg-muted-foreground/40" />}
+                </span>
+                <span className={state === "active" ? "text-foreground" : "text-muted-foreground"}>
+                  {s.label}
+                  <span className="sr-only">{state === "done" ? " (done)" : state === "todo" ? " (to come)" : ""}</span>
+                </span>
+              </li>
+            );
+          })}
+        </ol>
+        <p role="status" className="mt-6 min-h-5 text-sm text-muted-foreground">
+          {slowStep === step ? BOOT_STEPS[current].slow : <span className="sr-only">{BOOT_STEPS[current].label}</span>}
+        </p>
+      </div>
+    </Frame>
+  );
+}
+
+/** One line of work under way, for the moments outside the boot steps (the GitHub redirect). */
+export function Working({ label }: { label: string }) {
+  return (
+    <Frame>
+      <p role="status" className="boot-enter flex items-center gap-3 text-sm text-muted-foreground">
+        <Spinner className="size-4 text-primary" /> {label}
+      </p>
     </Frame>
   );
 }
 
 /**
- * Signed out: the landing page is the static /welcome page. Its "Sign up with GitHub" buttons
- * link back here with ?signin=github, which starts the GitHub sign-in straight away.
+ * Signed out at the app. A sign-in that came back with an error goes to the log-in card, which
+ * shows it; the old landing links (?signin=github) still start GitHub sign-in; anything else
+ * goes to the landing page.
  */
 export function SignIn() {
-  const { signIn } = useSession();
+  const router = useRouter();
   const started = useRef(false);
+  const [redirecting, setRedirecting] = useState(false);
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    if (new URLSearchParams(window.location.search).get("signin") === "github") void signIn();
-    else window.location.replace("/welcome");
-  }, [signIn]);
-  return <Loading label="Opening Seshat…" />;
+    const url = new URL(window.location.href);
+    const error = authErrorFromUrl(url);
+    if (error) router.replace(`/login?error=${encodeURIComponent(error)}`);
+    else if (url.searchParams.get("signin") === "github") {
+      queueMicrotask(() => setRedirecting(true));
+      void signInWithGitHub().then((message) => {
+        if (message) router.replace(`/login?error=${encodeURIComponent(message)}`);
+      });
+    } else window.location.replace("/welcome");
+  }, [router]);
+  return redirecting ? <Working label="Taking you to GitHub" /> : <Booting step="session" />;
 }
 
 export function InstallApp() {
