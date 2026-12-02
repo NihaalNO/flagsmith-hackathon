@@ -13,7 +13,7 @@ API = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(API))
 # The schema doesn't depend on configuration; placeholders let the app import without a .env.
 os.environ.setdefault("DATABASE_URL", "sqlite://")
-os.environ.setdefault("ENCRYPTION_KEY", "x" * 43 + "=")
+os.environ.setdefault("ENCRYPTION_KEY", "A" * 43 + "=")  # 32 zero bytes, strictly valid base64
 os.environ.setdefault("SUPABASE_URL", "https://example.supabase.co")
 
 from app.main import app  # noqa: E402
